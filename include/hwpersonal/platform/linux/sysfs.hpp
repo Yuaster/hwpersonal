@@ -39,6 +39,8 @@ struct CacheInstance {
   long long ways = -1;
   long long sets = -1;
   long long line_bytes = -1;
+  long long id = -1;
+  int inclusive = -1;  // -1 unknown, 0 exclusive, 1 inclusive
   std::vector<int> shared_cpus;
   std::string shared_cpu_text;
   std::string source;

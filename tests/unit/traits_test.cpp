@@ -22,10 +22,21 @@ int main() {
       !traits.data.contains("cpu_mapping")) {
     return 3;
   }
+  if (traits.source_facts.facts.size() != result.facts.facts.size()) {
+    return 7;
+  }
   if (!traits.data["cpu_arch"].contains("isa_architecture") ||
       !traits.data["cpu_cores"].contains("physical_cores") ||
       !traits.data["cache_l3"].contains("total_size_bytes")) {
     return 4;
+  }
+  if (!traits.data.contains("cache_l1i") || !traits.data.contains("numa") ||
+      !traits.data["numa"].contains("numa_distance_matrix") ||
+      !traits.data["cache_l3"].contains("cache_id") ||
+      !traits.data["cpu_mapping"].contains("topology_summary") ||
+      !traits.data["cpu_microarch"].contains("vendor") ||
+      !traits.data["cpu_microarch"].contains("microarchitecture")) {
+    return 8;
   }
   nlohmann::json parsed;
   try {
@@ -33,7 +44,8 @@ int main() {
   } catch (const nlohmann::json::exception&) {
     return 5;
   }
-  if (!parsed.contains("traits") || parsed["observed_at"] != result.facts.observed_at) {
+  if (!parsed.contains("traits") || !parsed.contains("facts") ||
+      parsed["observed_at"] != result.facts.observed_at) {
     return 6;
   }
   return 0;

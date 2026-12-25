@@ -13,6 +13,7 @@ struct CpuidCacheInfo {
   long long sets = -1;
   long long line_bytes = -1;
   int shared_threads = 1;
+  bool inclusive = false;
   std::string source;
 };
 

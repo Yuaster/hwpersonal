@@ -192,21 +192,25 @@ bool read_midr_from_proc(uint32_t& midr) {
 
 }  // namespace
 
-ArmCpuIdentity read_cpu_identity() {
+ArmCpuIdentity read_cpu_identity(int cpu) {
+  (void)cpu;
   ArmCpuIdentity identity;
 #if defined(__aarch64__)
   identity.supported = true;
   uint32_t midr = 0;
   bool have_midr = false;
 
-  std::ifstream sysfs("/sys/devices/system/cpu/cpu0/regs/identification/midr_el1");
+  const std::string sysfs_path =
+      "/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
+      "/regs/identification/midr_el1";
+  std::ifstream sysfs(sysfs_path);
   std::string text;
   if (sysfs >> text) {
     midr = parse_hex(text);
     have_midr = midr != 0;
-    identity.source = "sysfs:/sys/devices/system/cpu/cpu0/regs/identification/midr_el1";
+    identity.source = "sysfs:" + sysfs_path;
   }
-  if (!have_midr) {
+  if (!have_midr && cpu == 0) {
     if (read_midr_from_proc(midr)) {
       have_midr = true;
       identity.source = "procfs:/proc/cpuinfo";

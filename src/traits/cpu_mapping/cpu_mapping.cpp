@@ -19,6 +19,9 @@ void append_cpu_mapping(const FactLayer& facts, JsonValue& out) {
       mapping["logical_cpu_count"] = static_cast<int>(value->size());
     }
   }
+  if (const auto* value = trait_fact_value(facts, "cpu_mapping.topology_summary")) {
+    mapping["topology_summary"] = *value;
+  }
   if (!mapping.empty()) {
     out["cpu_mapping"] = std::move(mapping);
   }

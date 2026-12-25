@@ -34,31 +34,25 @@ namespace hwpersonal::platform::x86 {
 namespace {
 
 std::map<std::string, bool> empty_flags() {
-  return {
-      {"avx2", false},
-      {"fma", false},
-      {"f16c", false},
-      {"avx_vnni", false},
-      {"avx512f", false},
-      {"avx512dq", false},
-      {"avx512bw", false},
-      {"avx512vl", false},
-      {"avx512_vnni", false},
-      {"avx512_bf16", false},
-      {"avx512_fp16", false},
-      {"avx512_ifma", false},
-      {"avx512_vbmi", false},
-      {"avx512_vbmi2", false},
-      {"avx512_vpopcntdq", false},
-      {"avx512_bitalg", false},
-      {"gfni", false},
-      {"vaes", false},
-      {"vpclmulqdq", false},
-      {"amx_tile", false},
-      {"amx_bf16", false},
-      {"amx_int8", false},
-      {"amx_fp16", false},
+  const char* const names[] = {
+      "sse",           "sse2",          "sse3",           "ssse3",
+      "sse4_1",        "sse4_2",        "avx",            "avx2",
+      "fma",           "f16c",          "avx_vnni",       "aes",
+      "pclmulqdq",     "sha",           "bmi1",           "bmi2",
+      "popcnt",        "movbe",         "rdrand",         "rdseed",
+      "vmx",           "svm",           "smep",           "smap",
+      "gfni",          "vaes",          "vpclmulqdq",     "avx512f",
+      "avx512dq",      "avx512bw",      "avx512vl",       "avx512_vnni",
+      "avx512_bf16",   "avx512_fp16",   "avx512_ifma",    "avx512_vbmi",
+      "avx512_vbmi2",  "avx512_vpopcntdq", "avx512_bitalg", "avx512cd",
+      "avx512_vp2intersect", "amx_tile", "amx_bf16",      "amx_int8",
+      "amx_fp16",
   };
+  std::map<std::string, bool> flags;
+  for (const char* name : names) {
+    flags[name] = false;
+  }
+  return flags;
 }
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -106,26 +100,30 @@ static const Leaf kEmptyLeaf{};
 static Leaf SafeCpuIdEx(uint32_t max_cpuid_leaf, uint32_t leaf_id, int ecx) {
   if (leaf_id <= max_cpuid_leaf) {
     return GetCpuidLeaf(leaf_id, ecx);
-  } else {
-    return kEmptyLeaf;
   }
+  return kEmptyLeaf;
 }
 
 typedef struct {
   uint32_t max_cpuid_leaf;
-  Leaf leaf_1;    // Family, Model, Stepping
-  Leaf leaf_7;    // Features
-  Leaf leaf_7_1;  // Features
+  Leaf leaf_1;
+  Leaf leaf_7;
+  Leaf leaf_7_1;
+  uint32_t max_cpuid_leaf_ext;
+  Leaf leaf_80000001;
 } Leaves;
 
 static Leaves ReadLeaves(void) {
   const Leaf leaf_0 = GetCpuidLeaf(0, 0);
   const uint32_t max_cpuid_leaf = leaf_0.eax;
+  const Leaf leaf_80000000 = GetCpuidLeaf(0x80000000U, 0);
   Leaves leaves{};
   leaves.max_cpuid_leaf = max_cpuid_leaf;
   leaves.leaf_1 = SafeCpuIdEx(max_cpuid_leaf, 0x00000001, 0);
   leaves.leaf_7 = SafeCpuIdEx(max_cpuid_leaf, 0x00000007, 0);
   leaves.leaf_7_1 = SafeCpuIdEx(max_cpuid_leaf, 0x00000007, 1);
+  leaves.max_cpuid_leaf_ext = leaf_80000000.eax;
+  leaves.leaf_80000001 = SafeCpuIdEx(leaf_80000000.eax, 0x80000001U, 0);
   return leaves;
 }
 
@@ -172,13 +170,33 @@ typedef struct {
 } OsPreserves;
 
 typedef struct {
+  bool sse;
+  bool sse2;
+  bool sse3;
+  bool ssse3;
+  bool sse4_1;
+  bool sse4_2;
+  bool avx;
+  bool avx2;
+  bool fma3;
   bool f16c;
+  bool avx_vnni;
+  bool aes;
+  bool pclmulqdq;
+  bool sha;
+  bool bmi1;
+  bool bmi2;
+  bool popcnt;
+  bool movbe;
+  bool rdrand;
+  bool rdseed;
+  bool vmx;
+  bool svm;
+  bool smep;
+  bool smap;
   bool gfni;
   bool vaes;
   bool vpclmulqdq;
-  bool fma3;
-  bool avx_vnni;
-  bool avx2;
   bool avx512f;
   bool avx512cd;
   bool avx512bw;
@@ -192,6 +210,7 @@ typedef struct {
   bool avx512vpopcntdq;
   bool avx512_bf16;
   bool avx512_fp16;
+  bool avx512_vp2intersect;
   bool amx_bf16;
   bool amx_tile;
   bool amx_int8;
@@ -204,13 +223,33 @@ static void ParseCpuId(const Leaves& leaves, X86Features& info, OsPreserves& os_
   const Leaf leaf_1 = leaves.leaf_1;
   const Leaf leaf_7 = leaves.leaf_7;
   const Leaf leaf_7_1 = leaves.leaf_7_1;
+  const Leaf leaf_80000001 = leaves.leaf_80000001;
 
   const bool have_xsave = IsBitSet(leaf_1.ecx, 26);
   const bool have_osxsave = IsBitSet(leaf_1.ecx, 27);
   const bool have_xcr0 = have_xsave && have_osxsave;
 
-  // Non-vector feature bits.
+  // Scalar and non-vector feature bits.
+  info.sse = IsBitSet(leaf_1.edx, 25);
+  info.sse2 = IsBitSet(leaf_1.edx, 26);
+  info.sse3 = IsBitSet(leaf_1.ecx, 0);
+  info.ssse3 = IsBitSet(leaf_1.ecx, 9);
+  info.sse4_1 = IsBitSet(leaf_1.ecx, 19);
+  info.sse4_2 = IsBitSet(leaf_1.ecx, 20);
   info.f16c = IsBitSet(leaf_1.ecx, 29);
+  info.aes = IsBitSet(leaf_1.ecx, 25);
+  info.pclmulqdq = IsBitSet(leaf_1.ecx, 1);
+  info.popcnt = IsBitSet(leaf_1.ecx, 23);
+  info.movbe = IsBitSet(leaf_1.ecx, 22);
+  info.rdrand = IsBitSet(leaf_1.ecx, 30);
+  info.vmx = IsBitSet(leaf_1.ecx, 5);
+  info.svm = IsBitSet(leaf_80000001.ecx, 2);
+  info.sha = IsBitSet(leaf_7.ebx, 29);
+  info.bmi1 = IsBitSet(leaf_7.ebx, 3);
+  info.bmi2 = IsBitSet(leaf_7.ebx, 8);
+  info.smep = IsBitSet(leaf_7.ebx, 7);
+  info.smap = IsBitSet(leaf_7.ebx, 20);
+  info.rdseed = IsBitSet(leaf_7.ebx, 18);
   info.gfni = IsBitSet(leaf_7.ecx, 8);
   info.vaes = IsBitSet(leaf_7.ecx, 9);
   info.vpclmulqdq = IsBitSet(leaf_7.ecx, 10);
@@ -225,6 +264,7 @@ static void ParseCpuId(const Leaves& leaves, X86Features& info, OsPreserves& os_
     os_preserves.amx_registers = HasTmmOsXSave(xcr0_eax);
 
     if (os_preserves.avx_registers) {
+      info.avx = IsBitSet(leaf_1.ecx, 28);
       info.fma3 = IsBitSet(leaf_1.ecx, 12);
       info.avx_vnni = IsBitSet(leaf_7_1.eax, 4);
       info.avx2 = IsBitSet(leaf_7.ebx, 5);
@@ -243,6 +283,7 @@ static void ParseCpuId(const Leaves& leaves, X86Features& info, OsPreserves& os_
       info.avx512vpopcntdq = IsBitSet(leaf_7.ecx, 14);
       info.avx512_bf16 = IsBitSet(leaf_7_1.eax, 5);
       info.avx512_fp16 = IsBitSet(leaf_7.edx, 23);
+      info.avx512_vp2intersect = IsBitSet(leaf_7.edx, 8);
     }
     if (os_preserves.amx_registers) {
       info.amx_bf16 = IsBitSet(leaf_7.edx, 22);
@@ -266,10 +307,30 @@ std::map<std::string, bool> read_isa_flags() {
   OsPreserves os_preserves{};
   ParseCpuId(leaves, info, os_preserves);
 
-  flags["f16c"] = info.f16c;
-  flags["fma"] = info.fma3;
+  flags["sse"] = info.sse;
+  flags["sse2"] = info.sse2;
+  flags["sse3"] = info.sse3;
+  flags["ssse3"] = info.ssse3;
+  flags["sse4_1"] = info.sse4_1;
+  flags["sse4_2"] = info.sse4_2;
+  flags["avx"] = info.avx;
   flags["avx2"] = info.avx2;
+  flags["fma"] = info.fma3;
+  flags["f16c"] = info.f16c;
   flags["avx_vnni"] = info.avx_vnni;
+  flags["aes"] = info.aes;
+  flags["pclmulqdq"] = info.pclmulqdq;
+  flags["sha"] = info.sha;
+  flags["bmi1"] = info.bmi1;
+  flags["bmi2"] = info.bmi2;
+  flags["popcnt"] = info.popcnt;
+  flags["movbe"] = info.movbe;
+  flags["rdrand"] = info.rdrand;
+  flags["rdseed"] = info.rdseed;
+  flags["vmx"] = info.vmx;
+  flags["svm"] = info.svm;
+  flags["smep"] = info.smep;
+  flags["smap"] = info.smap;
   flags["gfni"] = info.gfni;
   flags["vaes"] = info.vaes;
   flags["vpclmulqdq"] = info.vpclmulqdq;
@@ -285,11 +346,13 @@ std::map<std::string, bool> read_isa_flags() {
   flags["avx512_vbmi2"] = info.avx512vbmi2;
   flags["avx512_vpopcntdq"] = info.avx512vpopcntdq;
   flags["avx512_bitalg"] = info.avx512bitalg;
+  flags["avx512cd"] = info.avx512cd;
+  flags["avx512_vp2intersect"] = info.avx512_vp2intersect;
   flags["amx_tile"] = info.amx_tile;
   flags["amx_bf16"] = info.amx_bf16;
   flags["amx_int8"] = info.amx_int8;
   flags["amx_fp16"] = info.amx_fp16;
-  (void)ExtractBitRange;  // retained from upstream bit_utils.h for parity
+  (void)ExtractBitRange;
 #endif
 
   return flags;

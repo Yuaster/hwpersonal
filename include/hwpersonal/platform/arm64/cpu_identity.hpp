@@ -17,6 +17,6 @@ struct ArmCpuIdentity {
   std::string source;
 };
 
-ArmCpuIdentity read_cpu_identity();
+ArmCpuIdentity read_cpu_identity(int cpu = 0);
 
 }  // namespace hwpersonal::platform::arm64

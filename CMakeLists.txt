@@ -10,6 +10,7 @@ find_package(nlohmann_json CONFIG REQUIRED)
 
 set(HWPERSONAL_SOURCES
     src/core/fact/fact.cpp
+    src/core/persistence/fact_persistence.cpp
     src/core/output/json.cpp
     src/core/normalize/fact_normalizer.cpp
     src/core/validate/fact_validator.cpp
@@ -34,12 +35,14 @@ set(HWPERSONAL_SOURCES
     src/collectors/cpu_frequency/cpu_frequency.cpp
     src/collectors/numa/numa.cpp
     src/collectors/cache_l1/cache_l1.cpp
+    src/collectors/cache_l1i/cache_l1i.cpp
     src/collectors/cache_l2/cache_l2.cpp
     src/collectors/cache_l3/cache_l3.cpp
     src/collectors/cache_other/cache_other.cpp
     src/collectors/isa_x86/isa_x86.cpp
     src/collectors/isa_arm/isa_arm.cpp
     src/traits/traits_builder.cpp
+    src/traits/traits_dispatch.cpp
     src/traits/cpu_arch/cpu_arch.cpp
     src/traits/cpu_microarch/cpu_microarch.cpp
     src/traits/cpu_cores/cpu_cores.cpp
@@ -49,6 +52,7 @@ set(HWPERSONAL_SOURCES
     src/traits/cpu_frequency/cpu_frequency.cpp
     src/traits/numa/numa.cpp
     src/traits/cache_l1/cache_l1.cpp
+    src/traits/cache_l1i/cache_l1i.cpp
     src/traits/cache_l2/cache_l2.cpp
     src/traits/cache_l3/cache_l3.cpp
     src/traits/cache_other/cache_other.cpp
@@ -85,6 +89,7 @@ set(HWPERSONAL_TEST_COLLECTORS
     cpu_frequency
     numa
     cache_l1
+    cache_l1i
     cache_l2
     cache_l3
     cache_other
@@ -137,6 +142,15 @@ add_executable(hwpersonal_traits_test
 target_link_libraries(hwpersonal_traits_test PRIVATE hwpersonal_core)
 add_test(NAME traits COMMAND hwpersonal_traits_test)
 set_tests_properties(traits PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_executable(hwpersonal_traits_dispatch_test
+    tests/unit/traits_dispatch_test.cpp
+)
+target_link_libraries(hwpersonal_traits_dispatch_test PRIVATE hwpersonal_core)
+add_test(NAME traits_dispatch COMMAND hwpersonal_traits_dispatch_test)
+set_tests_properties(traits_dispatch PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 

@@ -12,11 +12,14 @@
 #include <algorithm>
 #include <fstream>
 #include <map>
+#include <set>
 #include <sstream>
 #include <tuple>
 #include <vector>
 
+#include "hwpersonal/platform/arm64/cpu_identity.hpp"
 #include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/platform/x86/cpu_identity.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -153,6 +156,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
                FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/cpu*/topology");
     } else {
       const auto core_sets = platform::linux::read_core_type_cpu_sets();
+      const auto cache_instances = platform::linux::read_cache_instances();
       JsonValue rows = JsonValue::array();
       for (auto& [key, group] : groups) {
         (void)key;
@@ -168,6 +172,52 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
         row["cluster"] = group.cluster;
         row["logical_cpus"] = ints_to_array(group.logical_cpus);
         row["threads_per_core"] = static_cast<int>(group.logical_cpus.size());
+
+#if defined(__x86_64__) || defined(__i386__)
+        {
+          const auto identity = platform::x86::read_cpu_identity();
+          if (identity.supported) {
+            row["vendor"] = identity.vendor;
+            row["microarchitecture"] = identity.microarchitecture;
+          }
+        }
+#elif defined(__aarch64__)
+        {
+          const int cpu = group.logical_cpus.empty() ? 0 : group.logical_cpus.front();
+          const auto identity = platform::arm64::read_cpu_identity(cpu);
+          if (identity.supported) {
+            row["vendor"] = identity.vendor;
+            row["microarchitecture"] = identity.microarchitecture;
+            row["arm_midr"] = identity.midr;
+            row["arm_implementer"] = identity.implementer;
+            row["arm_part"] = identity.part;
+          }
+        }
+#endif
+
+        JsonValue core_caches = JsonValue::array();
+        for (const auto& cache : cache_instances) {
+          bool shared = false;
+          for (int cpu : group.logical_cpus) {
+            if (std::find(cache.shared_cpus.begin(), cache.shared_cpus.end(), cpu) !=
+                cache.shared_cpus.end()) {
+              shared = true;
+              break;
+            }
+          }
+          if (!shared) {
+            continue;
+          }
+          JsonValue cache_row = JsonValue::object();
+          cache_row["level"] = cache.level;
+          cache_row["type"] = cache.type;
+          cache_row["size_bytes"] = cache.size_bytes;
+          cache_row["ways"] = cache.ways;
+          cache_row["sets"] = cache.sets;
+          cache_row["shared_cpu_list"] = ints_to_array(cache.shared_cpus);
+          core_caches.push_back(std::move(cache_row));
+        }
+        row["cache_instances"] = std::move(core_caches);
 
         std::string core_type = "homogeneous";
         if (core_sets.hybrid && !group.logical_cpus.empty()) {
@@ -205,6 +255,61 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
         rows.push_back(std::move(row));
       }
       add_fact(facts, "cpu_mapping", "per_core_details", std::move(rows), "table",
+               FactStatus::Ok, "sysfs:/sys/devices/system/cpu/cpu*/topology");
+    }
+  }
+
+  if (config.enabled("cpu_mapping", "topology_summary")) {
+    if (entries.empty()) {
+      add_fact(facts, "cpu_mapping", "topology_summary", nullptr, "table",
+               FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/cpu*/topology");
+    } else {
+      std::set<int> packages;
+      std::set<int> dies;
+      std::set<int> clusters;
+      std::map<int, std::vector<int>> package_cpus;
+      std::map<int, std::set<int>> package_dies;
+      std::map<int, std::set<int>> package_clusters;
+      std::map<int, std::set<std::tuple<int, int>>> package_cores;
+      for (const auto& entry : entries) {
+        if (entry.package >= 0) {
+          packages.insert(entry.package);
+          package_cpus[entry.package].push_back(entry.cpu);
+        }
+        if (entry.die >= 0) {
+          dies.insert(entry.die);
+          if (entry.package >= 0) package_dies[entry.package].insert(entry.die);
+        }
+        if (entry.cluster >= 0) {
+          clusters.insert(entry.cluster);
+          if (entry.package >= 0) package_clusters[entry.package].insert(entry.cluster);
+        }
+        if (entry.package >= 0 && entry.core >= 0) {
+          package_cores[entry.package].insert({entry.die, entry.core});
+        }
+      }
+
+      JsonValue summary = JsonValue::object();
+      summary["package_count"] = static_cast<int>(packages.size());
+      summary["die_count"] = static_cast<int>(dies.size());
+      summary["cluster_count"] = static_cast<int>(clusters.size());
+      summary["logical_cpus"] = static_cast<int>(entries.size());
+      JsonValue package_rows = JsonValue::array();
+      for (const int package : packages) {
+        JsonValue row = JsonValue::object();
+        row["package"] = package;
+        row["logical_cpus"] = ints_to_array(package_cpus[package]);
+        row["physical_cores"] = static_cast<int>(package_cores[package].size());
+        JsonValue die_list = JsonValue::array();
+        for (int die : package_dies[package]) die_list.push_back(die);
+        row["dies"] = std::move(die_list);
+        JsonValue cluster_list = JsonValue::array();
+        for (int cluster : package_clusters[package]) cluster_list.push_back(cluster);
+        row["clusters"] = std::move(cluster_list);
+        package_rows.push_back(std::move(row));
+      }
+      summary["packages"] = std::move(package_rows);
+      add_fact(facts, "cpu_mapping", "topology_summary", std::move(summary), "table",
                FactStatus::Ok, "sysfs:/sys/devices/system/cpu/cpu*/topology");
     }
   }

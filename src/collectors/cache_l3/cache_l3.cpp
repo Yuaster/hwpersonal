@@ -40,6 +40,23 @@ JsonValue shared_for(const std::vector<platform::linux::CacheInstance>& instance
   return values;
 }
 
+JsonValue ids_for(const std::vector<platform::linux::CacheInstance>& instances) {
+  JsonValue values = JsonValue::array();
+  for (const auto& instance : instances) {
+    values.push_back(instance.id >= 0 ? JsonValue(instance.id) : JsonValue(nullptr));
+  }
+  return values;
+}
+
+JsonValue inclusive_for(const std::vector<platform::linux::CacheInstance>& instances) {
+  JsonValue values = JsonValue::array();
+  for (const auto& instance : instances) {
+    values.push_back(instance.inclusive >= 0 ? JsonValue(instance.inclusive == 1)
+                                             : JsonValue(nullptr));
+  }
+  return values;
+}
+
 }  // namespace
 
 FactList collect_cache_l3(const CollectionConfig& config) {
@@ -82,6 +99,15 @@ FactList collect_cache_l3(const CollectionConfig& config) {
   if (config.enabled("cache_l3", "shared_cpu_list")) {
     add_fact(facts, "cache_l3", "shared_cpu_list",
              ok ? JsonValue(shared_for(instances)) : JsonValue(nullptr), "table", status, source);
+  }
+  if (config.enabled("cache_l3", "cache_id")) {
+    add_fact(facts, "cache_l3", "cache_id",
+             ok ? JsonValue(ids_for(instances)) : JsonValue(nullptr), "id", status, source);
+  }
+  if (config.enabled("cache_l3", "inclusive")) {
+    add_fact(facts, "cache_l3", "inclusive",
+             ok ? JsonValue(inclusive_for(instances)) : JsonValue(nullptr), "bool", status,
+             source);
   }
   return facts;
 }

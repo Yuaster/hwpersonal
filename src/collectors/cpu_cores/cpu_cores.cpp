@@ -7,6 +7,17 @@
 #include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
+namespace {
+
+JsonValue ints(const std::vector<int>& values) {
+  JsonValue out = JsonValue::array();
+  for (int value : values) {
+    out.push_back(value);
+  }
+  return out;
+}
+
+}  // namespace
 
 FactList collect_cpu_cores(const CollectionConfig& config) {
   FactList facts;
@@ -43,6 +54,25 @@ FactList collect_cpu_cores(const CollectionConfig& config) {
     }
   }
 
+  const auto add_cpu_list = [&](const std::string& metric, const std::string& path) {
+    if (!config.enabled("cpu_cores", metric)) {
+      return;
+    }
+    const auto text = platform::linux::read_text_file(path);
+    if (!text) {
+      add_fact(facts, "cpu_cores", metric, nullptr, "list", FactStatus::NotAvailable,
+               "sysfs:" + path);
+      return;
+    }
+    const auto cpus = platform::linux::parse_cpu_list(*text);
+    add_fact(facts, "cpu_cores", metric, ints(cpus), "list", FactStatus::Ok,
+             "sysfs:" + path);
+  };
+
+  add_cpu_list("online_cpu_list", "/sys/devices/system/cpu/online");
+  add_cpu_list("possible_cpu_list", "/sys/devices/system/cpu/possible");
+  add_cpu_list("present_cpu_list", "/sys/devices/system/cpu/present");
+  add_cpu_list("offline_cpu_list", "/sys/devices/system/cpu/offline");
   return facts;
 }
 

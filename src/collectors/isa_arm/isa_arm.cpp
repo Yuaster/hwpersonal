@@ -16,7 +16,21 @@ FactList collect_isa_arm(const CollectionConfig& config) {
     }
   };
 
+  add_bool("fp", info.fp);
   add_bool("asimd", info.asimd);
+  add_bool("aes", info.aes);
+  add_bool("pmull", info.pmull);
+  add_bool("sha1", info.sha1);
+  add_bool("sha2", info.sha2);
+  add_bool("crc32", info.crc32);
+  add_bool("atomics", info.atomics);
+  add_bool("fhm", info.fhm);
+  add_bool("jscvt", info.jscvt);
+  add_bool("fcma", info.fcma);
+  add_bool("sha3", info.sha3);
+  add_bool("sm3", info.sm3);
+  add_bool("sm4", info.sm4);
+  add_bool("asimddp", info.asimddp);
   add_bool("sve", info.sve);
   add_bool("sve2", info.sve2);
   add_bool("bf16", info.bf16);

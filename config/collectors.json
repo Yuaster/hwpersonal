@@ -22,13 +22,18 @@
     },
     "cpu_cores": {
       "physical_cores": true,
-      "logical_cpus": true
+      "logical_cpus": true,
+      "online_cpu_list": true,
+      "possible_cpu_list": true,
+      "present_cpu_list": true,
+      "offline_cpu_list": true
     },
     "cpu_mapping": {
       "logical_to_physical": true,
       "thread_siblings": true,
       "allowed_cpuset": true,
-      "per_core_details": true
+      "per_core_details": true,
+      "topology_summary": true
     },
     "smt": {
       "smt_active": true,
@@ -44,19 +49,36 @@
     },
     "numa": {
       "numa_node_count": true,
-      "numa_cpu_membership": true
+      "numa_cpu_membership": true,
+      "numa_online_nodes": true,
+      "numa_possible_nodes": true,
+      "numa_distance_matrix": true,
+      "numa_memory_total_kb": true,
+      "numa_node_details": true
     },
     "cache_l1": {
       "size_bytes": true,
       "ways": true,
       "sets": true,
-      "shared_cpu_list": true
+      "shared_cpu_list": true,
+      "cache_id": true,
+      "inclusive": true
+    },
+    "cache_l1i": {
+      "size_bytes": true,
+      "ways": true,
+      "sets": true,
+      "shared_cpu_list": true,
+      "cache_id": true,
+      "inclusive": true
     },
     "cache_l2": {
       "size_bytes": true,
       "ways": true,
       "sets": true,
-      "shared_cpu_list": true
+      "shared_cpu_list": true,
+      "cache_id": true,
+      "inclusive": true
     },
     "cache_l3": {
       "total_size_bytes": true,
@@ -64,16 +86,40 @@
       "size_bytes_per_slice": true,
       "ways": true,
       "sets": true,
-      "shared_cpu_list": true
+      "shared_cpu_list": true,
+      "cache_id": true,
+      "inclusive": true
     },
     "cache_other": {
       "line_bytes": true
     },
     "isa_x86": {
+      "sse": true,
+      "sse2": true,
+      "sse3": true,
+      "ssse3": true,
+      "sse4_1": true,
+      "sse4_2": true,
+      "avx": true,
+      "aes": true,
+      "pclmulqdq": true,
+      "sha": true,
+      "bmi1": true,
+      "bmi2": true,
+      "popcnt": true,
+      "movbe": true,
+      "rdrand": true,
+      "rdseed": true,
+      "vmx": true,
+      "svm": true,
+      "smep": true,
+      "smap": true,
       "avx2": true,
       "fma": true,
       "f16c": true,
       "avx_vnni": true,
+      "avx512cd": true,
+      "avx512_vp2intersect": true,
       "avx512f": true,
       "avx512dq": true,
       "avx512bw": true,
@@ -95,7 +141,21 @@
       "amx_fp16": true
     },
     "isa_arm": {
+      "fp": true,
       "asimd": true,
+      "aes": true,
+      "pmull": true,
+      "sha1": true,
+      "sha2": true,
+      "crc32": true,
+      "atomics": true,
+      "fhm": true,
+      "jscvt": true,
+      "fcma": true,
+      "sha3": true,
+      "sm3": true,
+      "sm4": true,
+      "asimddp": true,
       "sve": true,
       "sve_vl_bytes": true,
       "sve2": true,

@@ -9,6 +9,8 @@ namespace hwpersonal {
 struct TraitsLayer {
   std::string version = "0.1";
   std::string observed_at;
+  // Full source fact object so the feature layer is never missing fact data.
+  FactLayer source_facts;
   JsonValue data = JsonValue::object();
 
   bool empty() const { return data.empty(); }

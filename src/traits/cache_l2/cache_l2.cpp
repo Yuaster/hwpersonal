@@ -16,6 +16,11 @@ void append_cache_l2(const FactLayer& facts, JsonValue& out) {
   if (const auto* value = trait_fact_value(facts, "cache_l2.sets")) {
     cache["sets"] = *value;
   }
+  for (const char* key : {"shared_cpu_list", "cache_id", "inclusive"}) {
+    if (const auto* value = trait_fact_value(facts, std::string("cache_l2.") + key)) {
+      cache[key] = *value;
+    }
+  }
   if (!cache.empty()) {
     out["cache_l2"] = std::move(cache);
   }

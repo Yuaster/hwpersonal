@@ -9,7 +9,8 @@
 #include "hwpersonal/collectors.hpp"
 #include "hwpersonal/config.hpp"
 #include "hwpersonal/dispatch.hpp"
-#include "hwpersonal/traits.hpp"
+#include "hwpersonal/persistence.hpp"
+#include "hwpersonal/traits_dispatch.hpp"
 
 #ifndef HWPERSONAL_VERSION
 #define HWPERSONAL_VERSION "0.1.0"
@@ -20,7 +21,8 @@ namespace {
 
 void print_usage(std::ostream& out) {
   out << "Usage:\n"
-      << "  hwpersonal [facts|traits] [--config PATH] [--collector NAME]... [--output PATH]\n"
+      << "  hwpersonal [facts] [--config PATH] [--collector NAME]... [--output PATH]\n"
+      << "  hwpersonal traits [--config PATH] [--facts-file PATH] [--output PATH]\n"
       << "  hwpersonal list-collectors\n"
       << "  hwpersonal --list-collectors\n"
       << "  hwpersonal --version\n"
@@ -33,6 +35,7 @@ int run_cli(int argc, char** argv) {
   std::string command = "facts";
   bool command_explicit = false;
   std::string config_path = "config/collectors.json";
+  std::string facts_file_path;
   std::vector<std::string> selected_collectors;
   std::string output_path;
   bool list_collectors = false;
@@ -55,6 +58,13 @@ int run_cli(int argc, char** argv) {
         return 2;
       }
       config_path = argv[++i];
+    } else if (arg == "--facts-file") {
+      if (i + 1 >= argc) {
+        std::cerr << "Missing value for --facts-file\n";
+        print_usage(std::cerr);
+        return 2;
+      }
+      facts_file_path = argv[++i];
     } else if (arg == "--collector") {
       if (i + 1 >= argc) {
         std::cerr << "Missing value for --collector\n";
@@ -96,6 +106,34 @@ int run_cli(int argc, char** argv) {
     print_usage(std::cerr);
     return 2;
   }
+  if (command == "facts" && !facts_file_path.empty()) {
+    std::cerr << "--facts-file is only supported by the traits command\n";
+    return 2;
+  }
+  if (command == "traits" && !selected_collectors.empty()) {
+    std::cerr << "--collector is only supported by the facts command\n";
+    return 2;
+  }
+
+  if (command == "traits" && !facts_file_path.empty()) {
+    TraitsDispatchResult traits_result = TraitsDispatchBus().dispatch_from_file(facts_file_path);
+    if (!traits_result.errors.empty()) {
+      for (const auto& error : traits_result.errors) {
+        std::cerr << error << "\n";
+      }
+      return 2;
+    }
+    if (output_path.empty()) {
+      std::cout << traits_result.json;
+      return 0;
+    }
+    std::string error;
+    if (!save_traits_layer_file(traits_result.traits, output_path, &error)) {
+      std::cerr << error << "\n";
+      return 1;
+    }
+    return 0;
+  }
 
   CollectionConfig config;
   if (!config.load(config_path)) {
@@ -118,27 +156,38 @@ int run_cli(int argc, char** argv) {
     }
     return 1;
   }
-  if (!selected_collectors.empty() && result.facts.empty()) {
+  if (command == "facts" && !selected_collectors.empty() && result.facts.empty()) {
     std::cerr << "Collector returned no facts: " << selected_collectors.front() << "\n";
     return 3;
   }
 
-  const std::string output =
-      command == "traits" ? traits_to_json(build_traits_layer(result.facts)) : result.json;
-
-  if (output_path.empty()) {
-    std::cout << output;
+  if (command == "traits") {
+    TraitsDispatchResult traits_result = TraitsDispatchBus().dispatch(result.facts);
+    if (!traits_result.errors.empty()) {
+      for (const auto& error : traits_result.errors) {
+        std::cerr << error << "\n";
+      }
+      return 2;
+    }
+    if (output_path.empty()) {
+      std::cout << traits_result.json;
+      return 0;
+    }
+    std::string error;
+    if (!save_traits_layer_file(traits_result.traits, output_path, &error)) {
+      std::cerr << error << "\n";
+      return 1;
+    }
     return 0;
   }
 
-  std::ofstream out(output_path);
-  if (!out) {
-    std::cerr << "Failed to open output file: " << output_path << "\n";
-    return 1;
+  if (output_path.empty()) {
+    std::cout << result.json;
+    return 0;
   }
-  out << output;
-  if (!out.good()) {
-    std::cerr << "Failed to write output file: " << output_path << "\n";
+  std::string error;
+  if (!save_fact_layer_file(result.facts, output_path, &error)) {
+    std::cerr << error << "\n";
     return 1;
   }
   return 0;

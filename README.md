@@ -2,7 +2,7 @@
 
 C++ 实现的 CPU 静态硬件信息采集项目。目标是在 Linux 环境下采集 `x86_64` 与 `AArch64` 的 CPU 静态硬件事实，输出可追溯、可分来源、可合并的 facts/traits 数据，为后续自适应推理引擎的策略选择器提供输入。
 
-当前已完成**事实层（facts）**采集、事实层调度总线和基础 traits 聚合：14 个 collector 按硬件信息部位划分，配置开关由 `config/collectors.json` 控制，统一入口支持 `facts` 与 `traits` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
+当前已完成**事实层（facts）**采集、事实层调度总线和 traits 聚合：15 个 collector 按硬件信息部位划分，配置开关由 `config/collectors.json` 控制，统一入口支持 `facts` 与 `traits` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
 
 ## 1. 目标与范围
 
@@ -62,15 +62,16 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 |---|---|---|---|
 | `cpu_arch` | 指令集架构、位宽、字节序 | `uname`、编译平台信息 | `isa_architecture`、`bit_width`、`endianness` |
 | `cpu_microarch` | CPU 原始标识与微架构 | x86 CPUID；ARM sysfs MIDR / `/proc/cpuinfo`；uarch 查表复用上游 | `vendor`、`brand_string`、`family`、`model`、`stepping`、`microarchitecture`、`arm_implementer`、`arm_part`、`arm_variant`、`arm_revision`、`arm_midr` |
-| `cpu_cores` | 物理核/逻辑线程数量 | `sysfs` 拓扑、`online`、`sysconf` fallback | `physical_cores`、`logical_cpus` |
-| `cpu_mapping` | 逻辑 CPU → package/die/core/cluster/siblings；allowed cpuset；逐物理核明细 | `sysfs` 拓扑、`sched_getaffinity`、`/proc/self/status` fallback | `logical_to_physical`、`thread_siblings`、`allowed_cpuset`、`per_core_details` |
+| `cpu_cores` | 物理核/逻辑线程数量、在线/可能/存在/离线 CPU 列表 | `sysfs` 拓扑、`online`/`possible`/`present`/`offline`、`sysconf` fallback | `physical_cores`、`logical_cpus`、`online_cpu_list`、`possible_cpu_list`、`present_cpu_list`、`offline_cpu_list` |
+| `cpu_mapping` | 逻辑 CPU → package/die/core/cluster/siblings；allowed cpuset；逐物理核明细；拓扑汇总 | `sysfs` 拓扑、`sched_getaffinity`、`/proc/self/status` fallback、逐核缓存/MIDR | `logical_to_physical`、`thread_siblings`、`allowed_cpuset`、`per_core_details`、`topology_summary` |
 | `smt` | SMT 状态、每核线程数 | `sysfs` 拓扑 | `smt_active`、`threads_per_core` |
 | `core_type` | 核心类型、各类型 CPU 列表 | `sysfs` `cpu_core/cpus`、`cpu_atom/cpus`；缺失时按 homogeneous 输出 | `core_types`、`core_type_cpu_lists` |
 | `cpu_frequency` | 每核最大频率、基础频率 | `sysfs` `cpufreq` | `per_cpu_max_frequency_khz`、`base_frequency_mhz` |
-| `numa` | NUMA 节点数、各节点 CPU 归属 | `sysfs` `/sys/devices/system/node/node*/cpulist` | `numa_node_count`、`numa_cpu_membership` |
-| `cache_l1` | L1D 容量/ways/sets/共享 CPU 列表 | `sysfs` `cpu*/cache/index*` | `size_bytes`、`ways`、`sets`、`shared_cpu_list` |
-| `cache_l2` | L2 容量/ways/sets/共享 CPU 列表 | `sysfs` `cpu*/cache/index*` | `size_bytes`、`ways`、`sets`、`shared_cpu_list` |
-| `cache_l3` | L3 总量、实例数、每 slice 容量、ways/sets/共享 | `sysfs` `cpu*/cache/index*` | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`shared_cpu_list` |
+| `numa` | NUMA 节点数、CPU 归属、online/possible、距离矩阵、节点内存总量、节点详情 | `sysfs` `/sys/devices/system/node/node*/{cpulist,distance,meminfo}`、`online`/`possible` | `numa_node_count`、`numa_cpu_membership`、`numa_online_nodes`、`numa_possible_nodes`、`numa_distance_matrix`、`numa_memory_total_kb`、`numa_node_details` |
+| `cache_l1` | L1D 容量/ways/sets/共享 CPU 列表/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `size_bytes`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
+| `cache_l1i` | L1I 容量/ways/sets/共享 CPU 列表/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `size_bytes`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
+| `cache_l2` | L2 容量/ways/sets/共享 CPU 列表/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `size_bytes`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
+| `cache_l3` | L3 总量、实例数、每 slice 容量、ways/sets/共享/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_other` | 缓存行大小 | `sysfs` `coherency_line_size` | `line_bytes` |
 | `isa_x86` | x86 SIMD/矩阵扩展 flags | CPUID + XGETBV（OS 状态位门控） | 见 `config/collectors.json` |
 | `isa_arm` | ARM/AArch64 扩展 flags 与 SVE VL | `auxv` HWCAP/HWCAP2、`prctl(PR_SVE_GET_VL)` | 见 `config/collectors.json` |
@@ -138,18 +139,38 @@ FactDispatchBus::dispatch(selected_collectors)
 
 `src/traits/` 与 `src/collectors/` 采用相同的硬件信息部位划分，每个目录负责该部位从 `FactLayer` 到 traits 的聚合；traits 不重新采集硬件信息。
 
-当前已实现基础 traits 聚合（`build_traits_layer()` / `traits_to_json()`）：
+当前已实现基础 traits 聚合（`TraitsDispatchBus` / `build_traits_layer()` / `traits_to_json()`）：
 
 - `cpu_arch`：ISA、位宽、字节序；
-- `cpu_microarch`：vendor、microarchitecture、family/model/stepping；
-- `cpu_cores`、`smt`、`core_type`：核数、SMT、核心类型与各类型数量；
-- `cpu_mapping`：逻辑 CPU 数、allowed CPU 数、物理核数；
+- `cpu_microarch`：vendor、brand_string、microarchitecture、family/model/stepping，以及 ARM implementer/part/variant/revision/MIDR；
+- `cpu_cores`、`smt`、`core_type`：核数、online/possible/present/offline 列表、SMT、核心类型与各类型数量；
+- `cpu_mapping`：逻辑 CPU 数、allowed CPU 数、物理核数、拓扑汇总；
 - `cpu_frequency`：可用频率的最小值/最大值与 CPU 数；
-- `numa`：节点数与 CPU 归属；
-- `cache_l1`/`cache_l2`/`cache_l3`/`cache_other`：容量、实例数、ways、sets、缓存行；
+- `numa`：节点数、CPU 归属、online/possible 节点、距离矩阵、节点内存总量、节点详情与总内存；
+- `cache_l1`/`cache_l1i`/`cache_l2`/`cache_l3`/`cache_other`：容量、实例数、ways、sets、id/inclusive、缓存行；
 - `isa_x86`/`isa_arm`：启用的扩展列表与 SVE VL。
 
-可通过 `hwpersonal traits --config config/collectors.json` 输出 traits JSON。
+`TraitsDispatchBus` 的特征调度规则：
+
+- 每个特征对应一个独立函数，通过 `registered_traits_features()` 注册（当前 14 个特征函数，与 `src/traits/` 硬件部位目录对应）；
+- 特征函数只接收事实层总线生成的 `FactLayer`，不直接访问 sysfs/CPUID/procfs；
+- 调度结果 `TraitsDispatchResult` 同时包含 `traits` 对象、`json` 字符串、`scheduled_features` 和 `errors`；
+- `TraitsLayer` 持有完整 `source_facts`，traits JSON 同时输出完整 `facts` 投影和派生 `traits`，保证特征层内容不少于事实层；
+- 事实层对象可以通过 `save_fact_layer_file()` 持久化，之后由 `load_fact_layer_file()` 或 `TraitsDispatchBus::dispatch_from_file()` 恢复；持久化格式即 `facts` 输出 JSON（`schema/facts.schema.json`）；
+- 特征层结果可通过 `save_traits_layer_file()` 写入文件。
+
+可通过以下命令输出 traits JSON：
+
+```bash
+# 即时执行事实层采集，再执行特征层聚合
+./build/release/hwpersonal traits --config config/collectors.json
+
+# 从持久化的事实层 JSON 文件恢复事实对象后执行特征层聚合，并写入结果文件
+./build/release/hwpersonal traits --facts-file tmp/facts.json --output tmp/traits.json
+
+# 即时事实层采集后写入 traits 结果文件
+./build/release/hwpersonal traits --config config/collectors.json --output tmp/traits.json
+```
 
 ## 3. 开源代码复用与来源标注
 
@@ -198,7 +219,9 @@ FactDispatchBus::dispatch(selected_collectors)
 │   ├── merge.hpp                  # 多来源合并接口
 │   ├── normalize.hpp              # 事实规范化接口
 │   ├── validate.hpp               # 事实校验接口
+│   ├── persistence.hpp            # facts JSON 文件读写方案
 │   ├── traits.hpp                 # TraitsLayer 与 traits 聚合接口
+│   ├── traits_dispatch.hpp        # TraitsDispatchBus 与特征函数注册表
 │   ├── traits_parts.hpp           # 按部位拆分的 traits 聚合声明
 │   ├── cli.hpp                    # CLI 入口声明
 │   └── platform/{linux,x86,arm64}/# 平台接口头文件
@@ -221,6 +244,7 @@ FactDispatchBus::dispatch(selected_collectors)
 │   │   └── arm64/cpu_identity.cpp # 复用/适配 cpuinfo 的 ARM MIDR/uarch 逻辑
 │   ├── core/
 │   │   ├── fact/fact.cpp          # Fact/FactLayer 构造与状态转换
+│   │   ├── persistence/           # 事实层 JSON 文件读写
 │   │   ├── registry/registry.cpp  # collector 注册表
 │   │   ├── output/json.cpp        # JSON 序列化
 │   │   ├── merge/fact_merge.cpp   # 多来源合并与冲突保留
@@ -236,6 +260,7 @@ FactDispatchBus::dispatch(selected_collectors)
 │   │   ├── cpu_frequency/
 │   │   ├── numa/
 │   │   ├── cache_l1/
+│   │   ├── cache_l1i/
 │   │   ├── cache_l2/
 │   │   ├── cache_l3/
 │   │   ├── cache_other/
@@ -243,6 +268,7 @@ FactDispatchBus::dispatch(selected_collectors)
 │   │   └── isa_arm/
 │   └── traits/                    # 特征层聚合；与 collectors 按相同信息部位划分
 │       ├── traits_builder.cpp
+│       ├── traits_dispatch.cpp    # 特征函数注册、TraitsDispatchBus、结果文件输出
 │       ├── cpu_arch/
 │       ├── cpu_microarch/
 │       ├── cpu_cores/
@@ -252,6 +278,7 @@ FactDispatchBus::dispatch(selected_collectors)
 │       ├── cpu_frequency/
 │       ├── numa/
 │       ├── cache_l1/
+│       ├── cache_l1i/
 │       ├── cache_l2/
 │       ├── cache_l3/
 │       ├── cache_other/
@@ -304,11 +331,17 @@ AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cm
 ./build/release/hwpersonal facts --config config/collectors.json --collector cache_l1
 ./build/release/hwpersonal facts --config config/collectors.json --collector isa_x86
 
-# 将 JSON 写入文件（stdout 不输出 JSON）
+# 将事实层 JSON 持久化到文件（stdout 不输出 JSON）
 ./build/release/hwpersonal facts --config config/collectors.json --output tmp/facts.json
 
-# 事实层内部对象经 traits 聚合后输出
+# 事实层内部对象经 TraitsDispatchBus 聚合后输出
 ./build/release/hwpersonal traits --config config/collectors.json
+
+# 从持久化的事实层 JSON 恢复 FactLayer 后聚合，并写入结果文件
+./build/release/hwpersonal traits --facts-file tmp/facts.json --output tmp/traits.json
+
+# 即时事实层采集后输出 traits 结果文件
+./build/release/hwpersonal traits --config config/collectors.json --output tmp/traits.json
 
 # 其他入口
 ./build/release/hwpersonal list-collectors
@@ -331,9 +364,10 @@ AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cm
 - `config_parse`：校验配置类型/未知顶层键错误、CPU list / cpumask / size 解析；
 - `facts_fixture`：按 `tests/fixtures/facts_required_metrics.json` 校验完整 facts 输出字段；
 - `merge_normalize`：校验合并冲突、规范化和重复路径校验；
-- `traits`：校验事实对象到基础 traits 的聚合与 JSON 输出。
+- `traits`：校验事实对象到基础 traits 的聚合与 JSON 输出；
+- `traits_dispatch`：校验 `TraitsDispatchBus` 特征函数调度、fact 文件持久化/恢复、`dispatch_from_file()`、traits 结果文件输出及缺失文件错误处理。
 
-当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）已通过 `ctest --preset vcpkg-release`，共 20 个测试。实测输出示例：
+当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）已通过 `ctest --preset vcpkg-release`，共 22 个测试。实测输出示例：
 
 - `cpu_arch`：`x86_64`、64 bit、little endian；
 - `cpu_cores`：3 个物理核、6 个逻辑 CPU；
@@ -372,9 +406,9 @@ AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cm
 | `smt` | `smt_active`、`threads_per_core` |
 | `core_type` | `core_types`、`core_type_cpu_lists` |
 | `cpu_frequency` | `per_cpu_max_frequency_khz`、`base_frequency_mhz` |
-| `numa` | `numa_node_count`、`numa_cpu_membership` |
-| `cache_l1` / `cache_l2` | `size_bytes`、`ways`、`sets`、`shared_cpu_list` |
-| `cache_l3` | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`shared_cpu_list` |
+| `numa` | `numa_node_count`、`numa_cpu_membership`、`numa_online_nodes`、`numa_possible_nodes`、`numa_distance_matrix`、`numa_memory_total_kb`、`numa_node_details` |
+| `cache_l1` / `cache_l1i` / `cache_l2` | `size_bytes`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
+| `cache_l3` | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_other` | `line_bytes` |
 | `isa_x86` | `avx2`、`fma`、`f16c`、`avx512f`、`avx512_bf16`、`amx_tile`、`amx_bf16` 等 |
 | `isa_arm` | `asimd`、`sve`、`sve_vl_bytes`、`sve2`、`bf16`、`i8mm`、`fp16`、`sme`、`sme2` |
@@ -383,15 +417,16 @@ AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cm
 
 已完成的当前状态：
 
-- 事实层 14 个 collector 已实现，统一入口和 JSON 序列化已打通；
+- 事实层 15 个 collector 已实现，统一入口和 JSON 序列化已打通；
 - 新增 `cpu_microarch` 原始标识/微架构识别和 `cpu_mapping.per_core_details` 逐核明细；
 - 事实层调度总线 `FactDispatchBus`、内部对象 `FactLayer`、规范化和校验、独立 CLI 入口已实现；
+- 特征层调度总线 `TraitsDispatchBus`、每特征一函数的注册表、事实层文件持久化/恢复和 traits 结果文件输出已实现；
 - JSON 输出使用 `nlohmann/json`，通过 vcpkg manifest 管理；
 - 配置解析和指标开关已接入，调度总线按 JSON bool 值决定 collector/metric 采集；
 - 拓扑/缓存/频率/核心类型/NUMA/亲和性、ISA、CPU 标识及微架构识别已复用并适配 `hwloc`、`cpuinfo`、`cpu_features` 代码，映射见 `docs/sources.md`；
 - 已提供 `src/core/merge/`、`src/core/normalize/`、`src/core/validate/`、`src/traits/` 基础实现和 `schema/facts.schema.json`；
 - CMake 构建通过并启用 `-Wall -Wextra`，不依赖硬件采集项目；
-- 当前 WSL x86_64 环境 CTest 20 项全部通过；
+- 当前 WSL x86_64 环境 CTest 22 项全部通过；
 - AArch64 已提供交叉工具链文件，但本机缺少 `aarch64-linux-gnu-g++`，尚未完成真实 AArch64 编译/运行验证；
 - 尚未创建 Git 提交。
 

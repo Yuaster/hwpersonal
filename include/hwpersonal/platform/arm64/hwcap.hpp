@@ -7,7 +7,21 @@ namespace hwpersonal::platform::arm64 {
 
 struct ArmIsaInfo {
   bool supported = false;
+  bool fp = false;
   bool asimd = false;
+  bool aes = false;
+  bool pmull = false;
+  bool sha1 = false;
+  bool sha2 = false;
+  bool crc32 = false;
+  bool atomics = false;
+  bool fhm = false;
+  bool jscvt = false;
+  bool fcma = false;
+  bool sha3 = false;
+  bool sm3 = false;
+  bool sm4 = false;
+  bool asimddp = false;
   bool sve = false;
   bool sve2 = false;
   bool bf16 = false;

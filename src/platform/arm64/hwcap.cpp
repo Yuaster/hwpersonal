@@ -52,9 +52,23 @@ namespace {
 
 // Feature bit values copied from cpuinfo src/arm/linux/api.h
 // (arch/arm64/include/uapi/asm/hwcap.h).
+constexpr uint64_t kFeatureFp = UINT64_C(0x00000001);
 constexpr uint64_t kFeatureAsimd = UINT64_C(0x00000002);
+constexpr uint64_t kFeatureAes = UINT64_C(0x00000008);
+constexpr uint64_t kFeaturePmull = UINT64_C(0x00000010);
+constexpr uint64_t kFeatureSha1 = UINT64_C(0x00000020);
+constexpr uint64_t kFeatureSha2 = UINT64_C(0x00000040);
+constexpr uint64_t kFeatureCrc32 = UINT64_C(0x00000080);
+constexpr uint64_t kFeatureAtomics = UINT64_C(0x00000100);
 constexpr uint64_t kFeatureFphp = UINT64_C(0x00000200);
 constexpr uint64_t kFeatureAsimdhp = UINT64_C(0x00000400);
+constexpr uint64_t kFeatureJscvt = UINT64_C(0x00002000);
+constexpr uint64_t kFeatureFcma = UINT64_C(0x00004000);
+constexpr uint64_t kFeatureSha3 = UINT64_C(0x00020000);
+constexpr uint64_t kFeatureSm3 = UINT64_C(0x00040000);
+constexpr uint64_t kFeatureSm4 = UINT64_C(0x00080000);
+constexpr uint64_t kFeatureAsimddp = UINT64_C(0x00100000);
+constexpr uint64_t kFeatureAsimdfhm = UINT64_C(0x00800000);
 constexpr uint64_t kFeatureSve = UINT64_C(0x00400000);
 
 constexpr uint64_t kFeature2Sve2 = UINT64_C(0x00000002);
@@ -189,7 +203,21 @@ ArmIsaInfo read_isa_info() {
 
   const std::vector<std::string> proc_features = read_proc_features();
 
+  info.fp = (hwcap & kFeatureFp) != 0 || has_feature(proc_features, "fp");
   info.asimd = (hwcap & kFeatureAsimd) != 0 || has_feature(proc_features, "asimd");
+  info.aes = (hwcap & kFeatureAes) != 0 || has_feature(proc_features, "aes");
+  info.pmull = (hwcap & kFeaturePmull) != 0 || has_feature(proc_features, "pmull");
+  info.sha1 = (hwcap & kFeatureSha1) != 0 || has_feature(proc_features, "sha1");
+  info.sha2 = (hwcap & kFeatureSha2) != 0 || has_feature(proc_features, "sha2");
+  info.crc32 = (hwcap & kFeatureCrc32) != 0 || has_feature(proc_features, "crc32");
+  info.atomics = (hwcap & kFeatureAtomics) != 0 || has_feature(proc_features, "atomics");
+  info.fhm = (hwcap & kFeatureAsimdfhm) != 0 || has_feature(proc_features, "asimdfhm");
+  info.jscvt = (hwcap & kFeatureJscvt) != 0 || has_feature(proc_features, "jscvt");
+  info.fcma = (hwcap & kFeatureFcma) != 0 || has_feature(proc_features, "fcma");
+  info.sha3 = (hwcap & kFeatureSha3) != 0 || has_feature(proc_features, "sha3");
+  info.sm3 = (hwcap & kFeatureSm3) != 0 || has_feature(proc_features, "sm3");
+  info.sm4 = (hwcap & kFeatureSm4) != 0 || has_feature(proc_features, "sm4");
+  info.asimddp = (hwcap & kFeatureAsimddp) != 0 || has_feature(proc_features, "asimddp");
   info.sve = (hwcap & kFeatureSve) != 0 || has_feature(proc_features, "sve");
 
   // Adapted from cpuinfo src/arm/linux/aarch64-isa.c.

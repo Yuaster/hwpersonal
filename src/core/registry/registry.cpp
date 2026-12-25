@@ -13,6 +13,7 @@ const std::vector<CollectorEntry>& registered_collectors() {
       {"cpu_frequency", collect_cpu_frequency},
       {"numa", collect_numa},
       {"cache_l1", collect_cache_l1},
+      {"cache_l1i", collect_cache_l1i},
       {"cache_l2", collect_cache_l2},
       {"cache_l3", collect_cache_l3},
       {"cache_other", collect_cache_other},

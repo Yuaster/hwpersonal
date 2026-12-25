@@ -575,6 +575,7 @@ std::vector<CacheInstance> read_cache_instances() {
 
       instance.shared_cpus = cacheset;
       instance.shared_cpu_text = join_ints(cacheset);
+      instance.id = read_integer_file(base + "id").value_or(-1);
       instance.source = "sysfs:" + base;
 
       const std::string key = std::to_string(instance.level) + "|" + instance.type + "|" +
@@ -593,10 +594,23 @@ std::vector<CacheInstance> read_cache_instances() {
   // sysfs results at cache level/type granularity so that partially exposed
   // sysfs caches (for example missing L3) can still be completed.
   std::set<std::string> known_cache_types;
+  const auto cpuid_caches = platform::x86::read_cpuid_caches();
   for (const auto& instance : instances) {
     known_cache_types.insert(std::to_string(instance.level) + "|" + instance.type);
   }
-  for (const auto& cpuid_cache : platform::x86::read_cpuid_caches()) {
+  // Fill inclusive/exclusive flags from CPUID when sysfs has no such field.
+  for (auto& instance : instances) {
+    if (instance.inclusive >= 0) {
+      continue;
+    }
+    for (const auto& cpuid_cache : cpuid_caches) {
+      if (cpuid_cache.level == instance.level && cpuid_cache.type == instance.type) {
+        instance.inclusive = cpuid_cache.inclusive ? 1 : 0;
+        break;
+      }
+    }
+  }
+  for (const auto& cpuid_cache : cpuid_caches) {
     const std::string cache_type_key =
         std::to_string(cpuid_cache.level) + "|" + cpuid_cache.type;
     if (known_cache_types.find(cache_type_key) != known_cache_types.end()) {
@@ -615,6 +629,8 @@ std::vector<CacheInstance> read_cache_instances() {
       instance.ways = cpuid_cache.ways;
       instance.sets = cpuid_cache.sets;
       instance.line_bytes = cpuid_cache.line_bytes;
+      instance.id = -1;
+      instance.inclusive = cpuid_cache.inclusive ? 1 : 0;
       instance.source = cpuid_cache.source;
 
       const size_t begin = static_cast<size_t>(i * shared_threads);

@@ -119,6 +119,7 @@ void add_deterministic_cache(std::vector<CpuidCacheInfo>& caches,
                              uint32_t eax,
                              uint32_t ebx,
                              uint32_t ecx,
+                             uint32_t edx,
                              const std::string& source) {
   const uint32_t type = eax & 0x1fU;
   const long long linesize = static_cast<long long>(ebx & 0xfffU) + 1;
@@ -135,6 +136,7 @@ void add_deterministic_cache(std::vector<CpuidCacheInfo>& caches,
   // Fully associative caches use bit 9 of CPUID.04H.EAX.
   cache.ways = (eax & (1U << 9)) != 0 ? -1 : raw_ways;
   cache.size_bytes = linesize * linepart * raw_ways * sets;
+  cache.inclusive = (edx & 0x2U) != 0;
   cache.source = source;
   caches.push_back(std::move(cache));
 }
@@ -146,7 +148,8 @@ void read_amd_caches_topoext(std::vector<CpuidCacheInfo>& caches) {
     if ((leaf.eax & 0x1fU) == 0) {
       break;
     }
-    add_deterministic_cache(caches, leaf.eax, leaf.ebx, leaf.ecx, "cpuid:0x8000001d");
+    add_deterministic_cache(caches, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx,
+                            "cpuid:0x8000001d");
   }
 }
 
@@ -163,7 +166,8 @@ void read_intel_caches(std::vector<CpuidCacheInfo>& caches, bool is_knl) {
     if (is_knl && level == 3) {
       break;
     }
-    add_deterministic_cache(caches, leaf.eax, leaf.ebx, leaf.ecx, "cpuid:0x04");
+    add_deterministic_cache(caches, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx,
+                            "cpuid:0x04");
   }
 }
 

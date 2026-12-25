@@ -17,6 +17,7 @@ FactList collect_core_type(const CollectionConfig& config);
 FactList collect_cpu_frequency(const CollectionConfig& config);
 FactList collect_numa(const CollectionConfig& config);
 FactList collect_cache_l1(const CollectionConfig& config);
+FactList collect_cache_l1i(const CollectionConfig& config);
 FactList collect_cache_l2(const CollectionConfig& config);
 FactList collect_cache_l3(const CollectionConfig& config);
 FactList collect_cache_other(const CollectionConfig& config);
