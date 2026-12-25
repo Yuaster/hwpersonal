@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hwpersonal fact-layer output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "observed_at", "facts"],
+  "properties": {
+    "version": { "type": "string" },
+    "observed_at": { "type": "string" },
+    "facts": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["value", "unit", "status", "scope", "source", "observed_at"],
+          "properties": {
+            "value": {},
+            "unit": { "type": "string" },
+            "status": {
+              "type": "string",
+              "enum": ["ok", "n/a", "unsupported", "permission_denied", "error"]
+            },
+            "scope": { "type": "string" },
+            "source": { "type": "string" },
+            "observed_at": { "type": "string" }
+          }
+        }
+      }
+    }
+  }
+}

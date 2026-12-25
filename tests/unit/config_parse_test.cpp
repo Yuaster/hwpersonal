@@ -1,0 +1,95 @@
+#include <cstdio>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "hwpersonal/config.hpp"
+#include "hwpersonal/platform/linux/sysfs.hpp"
+
+namespace {
+
+bool write_file(const std::string& path, const std::string& content) {
+  std::ofstream out(path);
+  if (!out) {
+    return false;
+  }
+  out << content;
+  return out.good();
+}
+
+}  // namespace
+
+int main() {
+  using hwpersonal::CollectionConfig;
+  using namespace hwpersonal::platform::linux;
+
+  if (parse_cpu_list("0-3,8,10-11") != std::vector<int>({0, 1, 2, 3, 8, 10, 11})) {
+    return 1;
+  }
+  if (parse_cpu_list(" 0 , 2-4 ") != std::vector<int>({0, 2, 3, 4})) {
+    return 2;
+  }
+  if (parse_cpu_list("") != std::vector<int>{}) {
+    return 3;
+  }
+  if (parse_size_bytes("48K") != 49152 || parse_size_bytes("512K") != 524288 ||
+      parse_size_bytes("12M") != 12582912) {
+    return 4;
+  }
+
+  const std::string cpumask_path = "/tmp/hwpersonal_cpumask_test";
+  if (!write_file(cpumask_path, "00000000,0000003f\n")) {
+    return 5;
+  }
+  if (read_path_as_cpumask(cpumask_path) != std::vector<int>({0, 1, 2, 3, 4, 5})) {
+    return 6;
+  }
+  std::remove(cpumask_path.c_str());
+
+  const std::string config_path = "/tmp/hwpersonal_config_parse_test.json";
+  if (!write_file(config_path, R"({
+    "version": "0.1",
+    "default_enabled": true,
+    "collectors": {
+      "cpu_arch": { "bit_width": false, "endianness": true },
+      "cpu_cores": { "physical_cores": false, "logical_cpus": false }
+    }
+  })")) {
+    return 7;
+  }
+
+  CollectionConfig config;
+  if (!config.load(config_path)) {
+    return 8;
+  }
+  if (config.last_error().size() != 0) {
+    return 9;
+  }
+  if (config.enabled("cpu_arch", "bit_width") || !config.enabled("cpu_arch", "endianness")) {
+    return 10;
+  }
+  if (config.collector_enabled("cpu_cores")) {
+    return 11;
+  }
+  if (!config.enabled("unknown_collector", "unknown_metric")) {
+    return 12;
+  }
+
+  if (!write_file(config_path, R"({"collectors":{"cpu_arch":{"bit_width":"yes"}}})")) {
+    return 13;
+  }
+  if (config.load(config_path) || config.last_error().empty()) {
+    return 14;
+  }
+
+  if (!write_file(config_path, R"({"version":"0.1","collectors":{},"extra":true})")) {
+    return 15;
+  }
+  if (config.load(config_path) || config.last_error().find("unknown top-level") ==
+                                      std::string::npos) {
+    return 16;
+  }
+
+  std::remove(config_path.c_str());
+  return 0;
+}

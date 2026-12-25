@@ -1,0 +1,109 @@
+{
+  "version": "0.1",
+  "default_enabled": true,
+  "collectors": {
+    "cpu_arch": {
+      "isa_architecture": true,
+      "bit_width": true,
+      "endianness": true
+    },
+    "cpu_microarch": {
+      "vendor": true,
+      "brand_string": true,
+      "family": true,
+      "model": true,
+      "stepping": true,
+      "microarchitecture": true,
+      "arm_implementer": true,
+      "arm_part": true,
+      "arm_variant": true,
+      "arm_revision": true,
+      "arm_midr": true
+    },
+    "cpu_cores": {
+      "physical_cores": true,
+      "logical_cpus": true
+    },
+    "cpu_mapping": {
+      "logical_to_physical": true,
+      "thread_siblings": true,
+      "allowed_cpuset": true,
+      "per_core_details": true
+    },
+    "smt": {
+      "smt_active": true,
+      "threads_per_core": true
+    },
+    "core_type": {
+      "core_types": true,
+      "core_type_cpu_lists": true
+    },
+    "cpu_frequency": {
+      "per_cpu_max_frequency_khz": true,
+      "base_frequency_mhz": true
+    },
+    "numa": {
+      "numa_node_count": true,
+      "numa_cpu_membership": true
+    },
+    "cache_l1": {
+      "size_bytes": true,
+      "ways": true,
+      "sets": true,
+      "shared_cpu_list": true
+    },
+    "cache_l2": {
+      "size_bytes": true,
+      "ways": true,
+      "sets": true,
+      "shared_cpu_list": true
+    },
+    "cache_l3": {
+      "total_size_bytes": true,
+      "instance_count": true,
+      "size_bytes_per_slice": true,
+      "ways": true,
+      "sets": true,
+      "shared_cpu_list": true
+    },
+    "cache_other": {
+      "line_bytes": true
+    },
+    "isa_x86": {
+      "avx2": true,
+      "fma": true,
+      "f16c": true,
+      "avx_vnni": true,
+      "avx512f": true,
+      "avx512dq": true,
+      "avx512bw": true,
+      "avx512vl": true,
+      "avx512_vnni": true,
+      "avx512_bf16": true,
+      "avx512_fp16": true,
+      "avx512_ifma": true,
+      "avx512_vbmi": true,
+      "avx512_vbmi2": true,
+      "avx512_vpopcntdq": true,
+      "avx512_bitalg": true,
+      "gfni": true,
+      "vaes": true,
+      "vpclmulqdq": true,
+      "amx_tile": true,
+      "amx_bf16": true,
+      "amx_int8": true,
+      "amx_fp16": true
+    },
+    "isa_arm": {
+      "asimd": true,
+      "sve": true,
+      "sve_vl_bytes": true,
+      "sve2": true,
+      "bf16": true,
+      "i8mm": true,
+      "fp16": true,
+      "sme": true,
+      "sme2": true
+    }
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "collectors": {
+    "cpu_arch": ["isa_architecture", "bit_width", "endianness"],
+    "cpu_microarch": ["vendor", "brand_string", "family", "model", "stepping", "microarchitecture", "arm_implementer", "arm_part", "arm_variant", "arm_revision", "arm_midr"],
+    "cpu_cores": ["physical_cores", "logical_cpus"],
+    "cpu_mapping": ["logical_to_physical", "thread_siblings", "allowed_cpuset", "per_core_details"],
+    "smt": ["smt_active", "threads_per_core"],
+    "core_type": ["core_types", "core_type_cpu_lists"],
+    "cpu_frequency": ["per_cpu_max_frequency_khz", "base_frequency_mhz"],
+    "numa": ["numa_node_count", "numa_cpu_membership"],
+    "cache_l1": ["size_bytes", "ways", "sets", "shared_cpu_list"],
+    "cache_l2": ["size_bytes", "ways", "sets", "shared_cpu_list"],
+    "cache_l3": ["total_size_bytes", "instance_count", "size_bytes_per_slice", "ways", "sets", "shared_cpu_list"],
+    "cache_other": ["line_bytes"],
+    "isa_x86": ["avx2", "fma", "f16c", "avx_vnni", "avx512f", "avx512dq", "avx512bw", "avx512vl", "avx512_vnni", "avx512_bf16", "avx512_fp16", "avx512_ifma", "avx512_vbmi", "avx512_vbmi2", "avx512_vpopcntdq", "avx512_bitalg", "gfni", "vaes", "vpclmulqdq", "amx_tile", "amx_bf16", "amx_int8", "amx_fp16"],
+    "isa_arm": ["asimd", "sve", "sve2", "bf16", "i8mm", "fp16", "sme", "sme2", "sve_vl_bytes"]
+  }
+}

@@ -1,0 +1,160 @@
+cmake_minimum_required(VERSION 3.16)
+
+project(hwpersonal VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+find_package(nlohmann_json CONFIG REQUIRED)
+
+set(HWPERSONAL_SOURCES
+    src/core/fact/fact.cpp
+    src/core/output/json.cpp
+    src/core/normalize/fact_normalizer.cpp
+    src/core/validate/fact_validator.cpp
+    src/core/merge/fact_merge.cpp
+    src/core/registry/registry.cpp
+    src/config/config.cpp
+    src/app/fact_dispatch_bus.cpp
+    src/cli/cli.cpp
+    src/platform/linux/sysfs.cpp
+    src/platform/x86/cpuid.cpp
+    src/platform/x86/cpuid_cache.cpp
+    src/platform/x86/cpuid_topology.cpp
+    src/platform/x86/cpu_identity.cpp
+    src/platform/arm64/hwcap.cpp
+    src/platform/arm64/cpu_identity.cpp
+    src/collectors/cpu_arch/cpu_arch.cpp
+    src/collectors/cpu_microarch/cpu_microarch.cpp
+    src/collectors/cpu_cores/cpu_cores.cpp
+    src/collectors/cpu_mapping/cpu_mapping.cpp
+    src/collectors/smt/smt.cpp
+    src/collectors/core_type/core_type.cpp
+    src/collectors/cpu_frequency/cpu_frequency.cpp
+    src/collectors/numa/numa.cpp
+    src/collectors/cache_l1/cache_l1.cpp
+    src/collectors/cache_l2/cache_l2.cpp
+    src/collectors/cache_l3/cache_l3.cpp
+    src/collectors/cache_other/cache_other.cpp
+    src/collectors/isa_x86/isa_x86.cpp
+    src/collectors/isa_arm/isa_arm.cpp
+    src/traits/traits_builder.cpp
+    src/traits/cpu_arch/cpu_arch.cpp
+    src/traits/cpu_microarch/cpu_microarch.cpp
+    src/traits/cpu_cores/cpu_cores.cpp
+    src/traits/cpu_mapping/cpu_mapping.cpp
+    src/traits/smt/smt.cpp
+    src/traits/core_type/core_type.cpp
+    src/traits/cpu_frequency/cpu_frequency.cpp
+    src/traits/numa/numa.cpp
+    src/traits/cache_l1/cache_l1.cpp
+    src/traits/cache_l2/cache_l2.cpp
+    src/traits/cache_l3/cache_l3.cpp
+    src/traits/cache_other/cache_other.cpp
+    src/traits/isa_x86/isa_x86.cpp
+    src/traits/isa_arm/isa_arm.cpp
+)
+
+add_library(hwpersonal_core STATIC ${HWPERSONAL_SOURCES})
+target_include_directories(hwpersonal_core PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
+target_compile_definitions(hwpersonal_core PUBLIC
+    HWPERSONAL_VERSION="${PROJECT_VERSION}"
+)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(hwpersonal_core PUBLIC -Wall -Wextra)
+endif()
+target_link_libraries(hwpersonal_core PUBLIC nlohmann_json::nlohmann_json)
+
+add_executable(hwpersonal
+    src/main.cpp
+)
+target_link_libraries(hwpersonal PRIVATE hwpersonal_core)
+
+enable_testing()
+
+set(HWPERSONAL_TEST_COLLECTORS
+    cpu_arch
+    cpu_microarch
+    cpu_cores
+    cpu_mapping
+    smt
+    core_type
+    cpu_frequency
+    numa
+    cache_l1
+    cache_l2
+    cache_l3
+    cache_other
+)
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    list(APPEND HWPERSONAL_TEST_COLLECTORS isa_x86)
+elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+    list(APPEND HWPERSONAL_TEST_COLLECTORS isa_arm)
+endif()
+
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+    add_executable(hwpersonal_platform_fallback_test
+        tests/unit/platform_fallback_test.cpp
+    )
+    target_link_libraries(hwpersonal_platform_fallback_test PRIVATE hwpersonal_core)
+    add_test(NAME platform_fallback COMMAND hwpersonal_platform_fallback_test)
+endif()
+
+add_executable(hwpersonal_fact_dispatch_bus_test
+    tests/unit/fact_dispatch_bus_test.cpp
+)
+target_link_libraries(hwpersonal_fact_dispatch_bus_test PRIVATE hwpersonal_core)
+add_test(NAME fact_dispatch_bus COMMAND hwpersonal_fact_dispatch_bus_test)
+
+add_executable(hwpersonal_config_parse_test
+    tests/unit/config_parse_test.cpp
+)
+target_link_libraries(hwpersonal_config_parse_test PRIVATE hwpersonal_core)
+add_test(NAME config_parse COMMAND hwpersonal_config_parse_test)
+
+add_executable(hwpersonal_facts_fixture_test
+    tests/unit/facts_fixture_test.cpp
+)
+target_link_libraries(hwpersonal_facts_fixture_test PRIVATE hwpersonal_core)
+add_test(NAME facts_fixture COMMAND hwpersonal_facts_fixture_test)
+set_tests_properties(facts_fixture PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_executable(hwpersonal_merge_normalize_test
+    tests/unit/merge_normalize_test.cpp
+)
+target_link_libraries(hwpersonal_merge_normalize_test PRIVATE hwpersonal_core)
+add_test(NAME merge_normalize COMMAND hwpersonal_merge_normalize_test)
+
+add_executable(hwpersonal_traits_test
+    tests/unit/traits_test.cpp
+)
+target_link_libraries(hwpersonal_traits_test PRIVATE hwpersonal_core)
+add_test(NAME traits COMMAND hwpersonal_traits_test)
+set_tests_properties(traits PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+foreach(collector IN LISTS HWPERSONAL_TEST_COLLECTORS)
+    add_test(
+        NAME "collector_${collector}"
+        COMMAND hwpersonal --config "${CMAKE_CURRENT_SOURCE_DIR}/config/collectors.json"
+                           --collector "${collector}"
+    )
+    set_tests_properties("collector_${collector}" PROPERTIES
+        WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+endforeach()
+
+add_test(
+    NAME "collector_all"
+    COMMAND hwpersonal --config "${CMAKE_CURRENT_SOURCE_DIR}/config/collectors.json"
+)
+set_tests_properties("collector_all" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)

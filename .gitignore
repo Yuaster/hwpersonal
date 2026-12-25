@@ -1,0 +1,19 @@
+# Build outputs
+build/
+cmake-build-*/
+out/
+vcpkg_installed/
+
+# Temporary results and local cache
+tmp/
+.cache/
+*.tmp
+
+# Editor/IDE files
+.vscode/
+.idea/
+*.swp
+*~
+
+# Generated artifacts
+compile_commands.json
