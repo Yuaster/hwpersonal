@@ -55,6 +55,9 @@ void add_fact(FactList& facts,
 
 std::string utc_timestamp_now();
 
+// Builds the JSON "facts" object projection shared by facts/traits output.
+JsonValue fact_layer_to_json_facts(const FactLayer& layer, const std::string& observed_at);
+
 // Serializes a fact-layer object or a raw fact list to JSON.
 std::string facts_to_json(const FactLayer& layer);
 std::string facts_to_json(const FactList& facts, const std::string& version = "0.1");

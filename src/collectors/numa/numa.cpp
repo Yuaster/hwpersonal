@@ -12,17 +12,10 @@
 #include <string>
 
 #include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
 namespace {
-
-JsonValue ints(const std::vector<int>& values) {
-  JsonValue out = JsonValue::array();
-  for (int value : values) {
-    out.push_back(value);
-  }
-  return out;
-}
 
 std::vector<int> read_numa_nodes() {
   // hwloc first reads /sys/devices/system/node/online; if that is missing it
@@ -105,18 +98,18 @@ FactList collect_numa(const CollectionConfig& config) {
     // Keep memory-only nodes: hwloc enumerates all online NUMA nodes even
     // when their cpulist is empty.
     const std::vector<int> cpus = platform::linux::parse_cpu_list(*cpus_text);
-    membership[entry] = ints(cpus);
+    membership[entry] = int_vector_to_json(cpus);
 
     JsonValue details = JsonValue::object();
     details["node"] = node;
-    details["cpus"] = ints(cpus);
+    details["cpus"] = int_vector_to_json(cpus);
 
     if (const auto distance_text = platform::linux::read_text_file(
             "/sys/devices/system/node/" + entry + "/distance")) {
       const auto row = parse_distance_row(*distance_text);
       if (!row.empty()) {
-        distances[entry] = ints(row);
-        details["distance"] = ints(row);
+        distances[entry] = int_vector_to_json(row);
+        details["distance"] = int_vector_to_json(row);
       }
     }
     if (const auto memory_kb = read_node_mem_total_kb(node)) {
@@ -147,12 +140,12 @@ FactList collect_numa(const CollectionConfig& config) {
   }
 
   if (config.enabled("numa", "numa_online_nodes")) {
-    add_fact(facts, "numa", "numa_online_nodes", ints(online_nodes), "list",
+    add_fact(facts, "numa", "numa_online_nodes", int_vector_to_json(online_nodes), "list",
              online_nodes.empty() ? FactStatus::NotAvailable : FactStatus::Ok,
              "sysfs:/sys/devices/system/node/online");
   }
   if (config.enabled("numa", "numa_possible_nodes")) {
-    add_fact(facts, "numa", "numa_possible_nodes", ints(possible_nodes), "list",
+    add_fact(facts, "numa", "numa_possible_nodes", int_vector_to_json(possible_nodes), "list",
              possible_nodes.empty() ? FactStatus::NotAvailable : FactStatus::Ok,
              "sysfs:/sys/devices/system/node/possible");
   }

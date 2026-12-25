@@ -230,10 +230,11 @@ FactDispatchBus::dispatch(selected_collectors)
 ├── src/
 │   ├── main.cpp                   # 统一 CLI 入口（转发到 cli）
 │   ├── app/fact_dispatch_bus.cpp  # 事实层调度总线和 FactLayer 组装
+│   ├── app/traits_dispatch_bus.cpp # 特征层调度总线和特征函数注册表
 │   ├── cli/cli.cpp                # facts/traits/list-collectors/--version CLI
 │   ├── common/                    # 后续公共类型扩展
 │   ├── config/config.cpp          # nlohmann/json 解析 collectors.json
-│   ├── utils/                     # 后续通用工具
+│   ├── utils/                     # 公共辅助：int_vector_to_json、cache_helpers、traits_helpers
 │   ├── platform/
 │   │   ├── linux/sysfs.cpp        # 复用/适配 hwloc + cpuinfo 的 sysfs 拓扑/缓存/频率逻辑
 │   │   ├── x86/cpuid.cpp          # 复用/适配 cpu_features 的 CPUID/XGETBV flags
@@ -268,7 +269,6 @@ FactDispatchBus::dispatch(selected_collectors)
 │   │   └── isa_arm/
 │   └── traits/                    # 特征层聚合；与 collectors 按相同信息部位划分
 │       ├── traits_builder.cpp
-│       ├── traits_dispatch.cpp    # 特征函数注册、TraitsDispatchBus、结果文件输出
 │       ├── cpu_arch/
 │       ├── cpu_microarch/
 │       ├── cpu_cores/

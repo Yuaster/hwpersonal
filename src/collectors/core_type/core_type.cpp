@@ -8,19 +8,9 @@
 #include "hwpersonal/collectors.hpp"
 
 #include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
-namespace {
-
-JsonValue ints(const std::vector<int>& values) {
-  JsonValue out = JsonValue::array();
-  for (int value : values) {
-    out.push_back(value);
-  }
-  return out;
-}
-
-}  // namespace
 
 FactList collect_core_type(const CollectionConfig& config) {
   FactList facts;
@@ -42,10 +32,10 @@ FactList collect_core_type(const CollectionConfig& config) {
   if (config.enabled("core_type", "core_type_cpu_lists")) {
     JsonValue lists = JsonValue::object();
     if (hybrid) {
-      lists["performance"] = ints(sets.performance);
-      lists["efficiency"] = ints(sets.efficiency);
+      lists["performance"] = int_vector_to_json(sets.performance);
+      lists["efficiency"] = int_vector_to_json(sets.efficiency);
     } else if (!online.empty()) {
-      lists["homogeneous"] = ints(online);
+      lists["homogeneous"] = int_vector_to_json(online);
     }
     if (!lists.empty()) {
       add_fact(facts, "core_type", "core_type_cpu_lists", std::move(lists), "table",

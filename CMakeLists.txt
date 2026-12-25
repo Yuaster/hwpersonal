@@ -17,7 +17,11 @@ set(HWPERSONAL_SOURCES
     src/core/merge/fact_merge.cpp
     src/core/registry/registry.cpp
     src/config/config.cpp
+    src/utils/json_helpers.cpp
+    src/utils/cache_helpers.cpp
+    src/utils/traits_helpers.cpp
     src/app/fact_dispatch_bus.cpp
+    src/app/traits_dispatch_bus.cpp
     src/cli/cli.cpp
     src/platform/linux/sysfs.cpp
     src/platform/x86/cpuid.cpp
@@ -42,7 +46,6 @@ set(HWPERSONAL_SOURCES
     src/collectors/isa_x86/isa_x86.cpp
     src/collectors/isa_arm/isa_arm.cpp
     src/traits/traits_builder.cpp
-    src/traits/traits_dispatch.cpp
     src/traits/cpu_arch/cpu_arch.cpp
     src/traits/cpu_microarch/cpu_microarch.cpp
     src/traits/cpu_cores/cpu_cores.cpp

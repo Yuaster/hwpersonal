@@ -20,6 +20,7 @@
 #include "hwpersonal/platform/arm64/cpu_identity.hpp"
 #include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/platform/x86/cpu_identity.hpp"
+#include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -68,14 +69,6 @@ std::vector<int> read_allowed_cpus() {
   return {};
 }
 
-JsonValue ints_to_array(const std::vector<int>& values) {
-  JsonValue array = JsonValue::array();
-  for (int value : values) {
-    array.push_back(value);
-  }
-  return array;
-}
-
 }  // namespace
 
 FactList collect_cpu_mapping(const CollectionConfig& config) {
@@ -92,7 +85,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
         row["die"] = entry.die;
         row["core"] = entry.core;
         row["cluster"] = entry.cluster;
-        row["siblings"] = ints_to_array(entry.siblings);
+        row["siblings"] = int_vector_to_json(entry.siblings);
         rows.push_back(std::move(row));
       }
       add_fact(facts, "cpu_mapping", "logical_to_physical", std::move(rows), "table",
@@ -109,7 +102,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
       for (const auto& entry : entries) {
         JsonValue row = JsonValue::object();
         row["cpu"] = entry.cpu;
-        row["siblings"] = ints_to_array(entry.siblings);
+        row["siblings"] = int_vector_to_json(entry.siblings);
         rows.push_back(std::move(row));
       }
       add_fact(facts, "cpu_mapping", "thread_siblings", std::move(rows), "table",
@@ -123,7 +116,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
   if (config.enabled("cpu_mapping", "allowed_cpuset")) {
     const auto cpus = read_allowed_cpus();
     if (!cpus.empty()) {
-      add_fact(facts, "cpu_mapping", "allowed_cpuset", ints_to_array(cpus), "list",
+      add_fact(facts, "cpu_mapping", "allowed_cpuset", int_vector_to_json(cpus), "list",
                FactStatus::Ok, "sched_getaffinity(0)", "effective");
     } else {
       add_fact(facts, "cpu_mapping", "allowed_cpuset", nullptr, "list",
@@ -170,7 +163,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
         row["die"] = group.die;
         row["core"] = group.core;
         row["cluster"] = group.cluster;
-        row["logical_cpus"] = ints_to_array(group.logical_cpus);
+        row["logical_cpus"] = int_vector_to_json(group.logical_cpus);
         row["threads_per_core"] = static_cast<int>(group.logical_cpus.size());
 
 #if defined(__x86_64__) || defined(__i386__)
@@ -214,7 +207,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
           cache_row["size_bytes"] = cache.size_bytes;
           cache_row["ways"] = cache.ways;
           cache_row["sets"] = cache.sets;
-          cache_row["shared_cpu_list"] = ints_to_array(cache.shared_cpus);
+          cache_row["shared_cpu_list"] = int_vector_to_json(cache.shared_cpus);
           core_caches.push_back(std::move(cache_row));
         }
         row["cache_instances"] = std::move(core_caches);
@@ -298,7 +291,7 @@ FactList collect_cpu_mapping(const CollectionConfig& config) {
       for (const int package : packages) {
         JsonValue row = JsonValue::object();
         row["package"] = package;
-        row["logical_cpus"] = ints_to_array(package_cpus[package]);
+        row["logical_cpus"] = int_vector_to_json(package_cpus[package]);
         row["physical_cores"] = static_cast<int>(package_cores[package].size());
         JsonValue die_list = JsonValue::array();
         for (int die : package_dies[package]) die_list.push_back(die);

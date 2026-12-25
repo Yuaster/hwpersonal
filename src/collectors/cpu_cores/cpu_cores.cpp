@@ -5,19 +5,9 @@
 #include <unistd.h>
 
 #include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
-namespace {
-
-JsonValue ints(const std::vector<int>& values) {
-  JsonValue out = JsonValue::array();
-  for (int value : values) {
-    out.push_back(value);
-  }
-  return out;
-}
-
-}  // namespace
 
 FactList collect_cpu_cores(const CollectionConfig& config) {
   FactList facts;
@@ -65,7 +55,7 @@ FactList collect_cpu_cores(const CollectionConfig& config) {
       return;
     }
     const auto cpus = platform::linux::parse_cpu_list(*text);
-    add_fact(facts, "cpu_cores", metric, ints(cpus), "list", FactStatus::Ok,
+    add_fact(facts, "cpu_cores", metric, int_vector_to_json(cpus), "list", FactStatus::Ok,
              "sysfs:" + path);
   };
 
