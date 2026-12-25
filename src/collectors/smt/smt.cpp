@@ -19,7 +19,9 @@ std::map<std::tuple<int, int, int>, int> threads_per_core(
 
 }  // namespace
 
-FactList collect_smt(const CollectionConfig& config) {
+SmtCollector::SmtCollector() : CollectorBase("smt") {}
+
+FactList SmtCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto entries = platform::linux::read_cpu_topology();
   const auto counts = threads_per_core(entries);

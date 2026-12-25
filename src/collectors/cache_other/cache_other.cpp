@@ -4,7 +4,9 @@
 
 namespace hwpersonal {
 
-FactList collect_cache_other(const CollectionConfig& config) {
+CacheOtherCollector::CacheOtherCollector() : CollectorBase("cache_other") {}
+
+FactList CacheOtherCollector::run(const CollectionConfig& config) const {
   FactList facts;
   if (!config.enabled("cache_other", "line_bytes")) {
     return facts;

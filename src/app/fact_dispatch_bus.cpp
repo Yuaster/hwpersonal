@@ -10,13 +10,13 @@
 namespace hwpersonal {
 
 FactDispatchBus::FactDispatchBus(CollectionConfig config,
-                                 std::vector<CollectorEntry> collectors)
+                                 std::vector<CollectorPtr> collectors)
     : config_(std::move(config)), collectors_(std::move(collectors)) {}
 
 bool FactDispatchBus::is_collector_enabled(const std::string& collector) const {
   bool registered = false;
   for (const auto& entry : collectors_) {
-    if (entry.name == collector) {
+    if (entry != nullptr && entry->name() == collector) {
       registered = true;
       break;
     }
@@ -33,15 +33,20 @@ DispatchResult FactDispatchBus::dispatch(
   result.facts.version = "0.1";
   result.facts.observed_at = utc_timestamp_now();
 
-  auto run_one = [&](const CollectorEntry& entry) {
-    if (!config_.collector_enabled(entry.name)) {
-      result.skipped_collectors.push_back(entry.name);
+  auto run_one = [&](const CollectorPtr& entry) {
+    if (entry == nullptr) {
+      result.errors.push_back("null collector object");
+      return;
+    }
+    const std::string collector_name = entry->name();
+    if (!config_.collector_enabled(collector_name)) {
+      result.skipped_collectors.push_back(collector_name);
       return;
     }
 
-    result.scheduled_collectors.push_back(entry.name);
+    result.scheduled_collectors.push_back(collector_name);
     try {
-      FactList collected = entry.run(config_);
+      FactList collected = entry->run(config_);
       for (Fact& fact : collected) {
         const size_t dot = fact.path.find('.');
         if (dot == std::string::npos) {
@@ -55,9 +60,9 @@ DispatchResult FactDispatchBus::dispatch(
         }
       }
     } catch (const std::exception& ex) {
-      result.errors.push_back(entry.name + ": " + ex.what());
+      result.errors.push_back(collector_name + ": " + ex.what());
     } catch (...) {
-      result.errors.push_back(entry.name + ": unknown collection error");
+      result.errors.push_back(collector_name + ": unknown collection error");
     }
   };
 
@@ -68,8 +73,8 @@ DispatchResult FactDispatchBus::dispatch(
   } else {
     for (const std::string& selected : selected_collectors) {
       const auto it = std::find_if(collectors_.begin(), collectors_.end(),
-                                   [&](const CollectorEntry& entry) {
-                                     return entry.name == selected;
+                                   [&](const CollectorPtr& entry) {
+                                     return entry != nullptr && entry->name() == selected;
                                    });
       if (it == collectors_.end()) {
         result.errors.push_back("unknown collector: " + selected);

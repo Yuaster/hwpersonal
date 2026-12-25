@@ -1,5 +1,6 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -8,27 +9,114 @@
 
 namespace hwpersonal {
 
-FactList collect_cpu_arch(const CollectionConfig& config);
-FactList collect_cpu_microarch(const CollectionConfig& config);
-FactList collect_cpu_cores(const CollectionConfig& config);
-FactList collect_cpu_mapping(const CollectionConfig& config);
-FactList collect_smt(const CollectionConfig& config);
-FactList collect_core_type(const CollectionConfig& config);
-FactList collect_cpu_frequency(const CollectionConfig& config);
-FactList collect_numa(const CollectionConfig& config);
-FactList collect_cache_l1(const CollectionConfig& config);
-FactList collect_cache_l1i(const CollectionConfig& config);
-FactList collect_cache_l2(const CollectionConfig& config);
-FactList collect_cache_l3(const CollectionConfig& config);
-FactList collect_cache_other(const CollectionConfig& config);
-FactList collect_isa_x86(const CollectionConfig& config);
-FactList collect_isa_arm(const CollectionConfig& config);
-
-struct CollectorEntry {
-  std::string name;
-  FactList (*run)(const CollectionConfig&);
+class Collector {
+ public:
+  virtual ~Collector() = default;
+  virtual std::string name() const = 0;
+  virtual FactList run(const CollectionConfig& config) const = 0;
 };
 
-const std::vector<CollectorEntry>& registered_collectors();
+class CollectorBase : public Collector {
+ public:
+  explicit CollectorBase(std::string name);
+  std::string name() const final;
+
+ private:
+  std::string name_;
+};
+
+class CpuArchCollector final : public CollectorBase {
+ public:
+  CpuArchCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CpuMicroarchCollector final : public CollectorBase {
+ public:
+  CpuMicroarchCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CpuCoresCollector final : public CollectorBase {
+ public:
+  CpuCoresCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CpuMappingCollector final : public CollectorBase {
+ public:
+  CpuMappingCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class SmtCollector final : public CollectorBase {
+ public:
+  SmtCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CoreTypeCollector final : public CollectorBase {
+ public:
+  CoreTypeCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CpuFrequencyCollector final : public CollectorBase {
+ public:
+  CpuFrequencyCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class NumaCollector final : public CollectorBase {
+ public:
+  NumaCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CacheL1Collector final : public CollectorBase {
+ public:
+  CacheL1Collector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CacheL1iCollector final : public CollectorBase {
+ public:
+  CacheL1iCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CacheL2Collector final : public CollectorBase {
+ public:
+  CacheL2Collector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CacheL3Collector final : public CollectorBase {
+ public:
+  CacheL3Collector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class CacheOtherCollector final : public CollectorBase {
+ public:
+  CacheOtherCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class IsaX86Collector final : public CollectorBase {
+ public:
+  IsaX86Collector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class IsaArmCollector final : public CollectorBase {
+ public:
+  IsaArmCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+using CollectorPtr = std::shared_ptr<Collector>;
+
+const std::vector<CollectorPtr>& registered_collectors();
 
 }  // namespace hwpersonal

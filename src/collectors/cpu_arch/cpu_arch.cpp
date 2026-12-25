@@ -5,7 +5,9 @@
 
 namespace hwpersonal {
 
-FactList collect_cpu_arch(const CollectionConfig& config) {
+CpuArchCollector::CpuArchCollector() : CollectorBase("cpu_arch") {}
+
+FactList CpuArchCollector::run(const CollectionConfig& config) const {
   FactList facts;
 
   if (config.enabled("cpu_arch", "isa_architecture")) {

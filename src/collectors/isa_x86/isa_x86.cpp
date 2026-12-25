@@ -4,7 +4,9 @@
 
 namespace hwpersonal {
 
-FactList collect_isa_x86(const CollectionConfig& config) {
+IsaX86Collector::IsaX86Collector() : CollectorBase("isa_x86") {}
+
+FactList IsaX86Collector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto flags = platform::x86::read_isa_flags();
   bool supported = false;

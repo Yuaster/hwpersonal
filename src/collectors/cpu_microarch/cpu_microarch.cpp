@@ -19,7 +19,9 @@ void append_unsupported(FactList& facts, const std::string& collector,
 
 }  // namespace
 
-FactList collect_cpu_microarch(const CollectionConfig& config) {
+CpuMicroarchCollector::CpuMicroarchCollector() : CollectorBase("cpu_microarch") {}
+
+FactList CpuMicroarchCollector::run(const CollectionConfig& config) const {
   FactList facts;
 
 #if defined(__x86_64__) || defined(__i386__)

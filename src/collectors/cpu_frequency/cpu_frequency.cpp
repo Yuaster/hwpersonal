@@ -10,7 +10,9 @@
 
 namespace hwpersonal {
 
-FactList collect_cpu_frequency(const CollectionConfig& config) {
+CpuFrequencyCollector::CpuFrequencyCollector() : CollectorBase("cpu_frequency") {}
+
+FactList CpuFrequencyCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto online = platform::linux::online_cpus();
 

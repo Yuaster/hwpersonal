@@ -4,7 +4,9 @@
 
 namespace hwpersonal {
 
-FactList collect_cache_l1(const CollectionConfig& config) {
+CacheL1Collector::CacheL1Collector() : CollectorBase("cache_l1") {}
+
+FactList CacheL1Collector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto instances = cache_helpers::cache_instances_by_level(1, "Data");
   cache_helpers::append_cache_facts(facts, config, "cache_l1", instances,

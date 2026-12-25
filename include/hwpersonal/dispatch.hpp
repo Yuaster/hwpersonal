@@ -25,7 +25,7 @@ struct DispatchResult {
 class FactDispatchBus {
  public:
   explicit FactDispatchBus(CollectionConfig config,
-                           std::vector<CollectorEntry> collectors = registered_collectors());
+                           std::vector<CollectorPtr> collectors = registered_collectors());
 
   const CollectionConfig& config() const { return config_; }
   bool is_collector_enabled(const std::string& collector) const;
@@ -35,7 +35,7 @@ class FactDispatchBus {
 
  private:
   CollectionConfig config_;
-  std::vector<CollectorEntry> collectors_;
+  std::vector<CollectorPtr> collectors_;
 };
 
 }  // namespace hwpersonal

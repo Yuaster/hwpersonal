@@ -1,24 +1,32 @@
 #include "hwpersonal/collectors.hpp"
 
+#include <utility>
+
 namespace hwpersonal {
 
-const std::vector<CollectorEntry>& registered_collectors() {
-  static const std::vector<CollectorEntry> collectors = {
-      {"cpu_arch", collect_cpu_arch},
-      {"cpu_microarch", collect_cpu_microarch},
-      {"cpu_cores", collect_cpu_cores},
-      {"cpu_mapping", collect_cpu_mapping},
-      {"smt", collect_smt},
-      {"core_type", collect_core_type},
-      {"cpu_frequency", collect_cpu_frequency},
-      {"numa", collect_numa},
-      {"cache_l1", collect_cache_l1},
-      {"cache_l1i", collect_cache_l1i},
-      {"cache_l2", collect_cache_l2},
-      {"cache_l3", collect_cache_l3},
-      {"cache_other", collect_cache_other},
-      {"isa_x86", collect_isa_x86},
-      {"isa_arm", collect_isa_arm},
+CollectorBase::CollectorBase(std::string name) : name_(std::move(name)) {}
+
+std::string CollectorBase::name() const {
+  return name_;
+}
+
+const std::vector<CollectorPtr>& registered_collectors() {
+  static const std::vector<CollectorPtr> collectors = {
+      std::make_shared<CpuArchCollector>(),
+      std::make_shared<CpuMicroarchCollector>(),
+      std::make_shared<CpuCoresCollector>(),
+      std::make_shared<CpuMappingCollector>(),
+      std::make_shared<SmtCollector>(),
+      std::make_shared<CoreTypeCollector>(),
+      std::make_shared<CpuFrequencyCollector>(),
+      std::make_shared<NumaCollector>(),
+      std::make_shared<CacheL1Collector>(),
+      std::make_shared<CacheL1iCollector>(),
+      std::make_shared<CacheL2Collector>(),
+      std::make_shared<CacheL3Collector>(),
+      std::make_shared<CacheOtherCollector>(),
+      std::make_shared<IsaX86Collector>(),
+      std::make_shared<IsaArmCollector>(),
   };
   return collectors;
 }

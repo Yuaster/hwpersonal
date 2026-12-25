@@ -71,7 +71,9 @@ std::vector<int> read_allowed_cpus() {
 
 }  // namespace
 
-FactList collect_cpu_mapping(const CollectionConfig& config) {
+CpuMappingCollector::CpuMappingCollector() : CollectorBase("cpu_mapping") {}
+
+FactList CpuMappingCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto entries = platform::linux::read_cpu_topology();
 

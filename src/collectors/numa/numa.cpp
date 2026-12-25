@@ -77,7 +77,9 @@ std::optional<long long> read_node_mem_total_kb(int node) {
 
 }  // namespace
 
-FactList collect_numa(const CollectionConfig& config) {
+NumaCollector::NumaCollector() : CollectorBase("numa") {}
+
+FactList NumaCollector::run(const CollectionConfig& config) const {
   FactList facts;
   JsonValue membership = JsonValue::object();
   JsonValue distances = JsonValue::object();

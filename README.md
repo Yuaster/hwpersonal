@@ -33,17 +33,21 @@ C++ 实现的 CPU 静态硬件信息采集项目。目标是在 Linux 环境下�
 - gather/scatter/lookup 能力统一映射（由 ISA flags 映射，仅在有 LUT 类策略时需要）；
 - 向量寄存器文件完整规格、AMX tile 细节（仅未来支持 JIT/运行时调 tile 时再考虑）。
 
-### 1.3 本阶段明确不纳入
+### 1.3 当前不纳入但后续预留
+
+当前仍以 CPU 静态 facts 为主，以下内容不在已实现范围内，但已预留分层目录和扩展边界：
 
 - RISC-V（按当前要求暂不实现）；
-- GPU、TPU 或其他加速器；
-- 内存/内存层级/NUMA 内存容量与带宽（后续单独实现，当前只保留与 CPU 拓扑直接相关的 NUMA 归属）；
-- 运行时动态指标：cgroup quota/throttling、PSI、CPU 利用率、NUMA 策略、当前频率、governor/EPP、调度隔离、IRQ 亲和；
-- 所有实测类指标：实测持续算力、缓存带宽/延迟/随机访问、实测内存带宽、IAA 解压吞吐等；
+- GPU、TPU 或其他加速器：统一放 `src/collectors/accelerator/`，通过 `static_accelerator.cpp` 和 `dynamic_accelerator.cpp` 区分静态/动态；
+- 内存系统：当前已采集 NUMA 节点归属、距离矩阵和节点内存总量等静态事实；后续内存相关 collector 统一放 `src/collectors/memory/`，通过 `static_memory.cpp` 和 `dynamic_memory.cpp` 区分静态内存硬件与动态内存使用/带宽/延迟；
+- 运行时动态指标：cgroup quota/throttling、PSI、CPU 利用率、当前频率、governor/EPP、调度隔离、IRQ 亲和、NUMA 动态策略等，后续以 `runtime_*.cpp` 文件直接放入对应的 CPU/拓扑部位目录（如 `cpu_frequency/runtime_frequency.cpp`、`cpu_mapping/runtime_topology.cpp`），不建立独立 `*_runtime/` 目录，也不混入静态 `FactLayer`；
+- 所有实测类指标：实测持续算力、缓存带宽/延迟/随机访问、实测内存带宽、核心间通信延迟等，预留为对应硬件部位目录下的 `runtime_*.cpp` / `dynamic_*.cpp` 文件，例如 `cache_l3/runtime_cache_l3.cpp`、`memory/dynamic_memory.cpp`、`core_to_core_latency/dynamic_core_to_core_latency.cpp`；
 - CPU 内置压缩/解压加速器 IAA；
 - `sector_bytes`、CLFLUSH 粒度、缓存行以外的缓存性能细节；
 - 逐核 ISA 差异（如果未来支持异构核绑定再通过绑核 + 小探针补充）；
 - persona、archetype、taxonomy 分类标签。
+
+上述内容当前尚未实现，仅保留后续扩展规划，不改变现有 facts/traits 调度链路。
 
 ## 2. 采集架构
 
@@ -55,6 +59,8 @@ x86/ARM 架构探针 └─ isa_x86 / isa_arm ───────────�
 ```
 
 collector 按**硬件信息部位**划分，一个硬件信息部分对应一个 collector，不按上游项目或数据来源划分目录。每个 collector 可以调用多个 Linux/架构接口，并在字段 `source` 中记录实际来源。
+
+当前 collector 采用对象式实现：所有 collector 继承 `Collector` 抽象接口，通过 `CollectorBase` 统一名称，由 `registered_collectors()` 返回 `std::shared_ptr<Collector>` 注册表；`FactDispatchBus` 只依赖 `Collector::name()` / `Collector::run()` 调度，不直接耦合具体 collector 实现。
 
 ### 2.1 Collector 分工与当前数据源
 
@@ -172,6 +178,29 @@ FactDispatchBus::dispatch(selected_collectors)
 ./build/release/hwpersonal traits --config config/collectors.json --output tmp/traits.json
 ```
 
+### 2.5 未来扩展预留：动态信息、内存与其他硬件
+
+后续扩展仍按“静态 facts / 动态 metrics / traits”分层，避免把运行时采样结果混入当前静态事实层；但**所有静态和动态 collector 都统一放在 `src/collectors/` 下**，不再使用单独的 `src/metrics/` 目录。
+
+| 扩展方向 | 规划 collector 路径 | 规划 traits 路径 | 规划内容 |
+|---|---|---|---|
+| 动态 CPU 信息 | 对应既有目录，例如 `cpu_frequency/runtime_frequency.cpp`、`cpu_mapping/runtime_topology.cpp`、`cpu_cores/runtime_scheduler.cpp` | 对应既有 traits 目录，例如 `traits/cpu_frequency/runtime_frequency.cpp` | 当前频率、利用率、cgroup quota/throttling、PSI、governor/EPP、调度隔离、IRQ 亲和、CPU 运行时状态 |
+| 内存静态硬件 | `src/collectors/memory/static_memory.cpp` | `src/traits/memory/static_memory.cpp` | 内存拓扑、通道/DIMM、类型/频率、ECC 等静态内存硬件事实（在现有 NUMA 静态事实之外扩展） |
+| 内存动态指标 | `src/collectors/memory/dynamic_memory.cpp` | `src/traits/memory/dynamic_memory.cpp` | 内存使用量、可用量、每 NUMA 节点内存使用、内存带宽/延迟实测 |
+| 缓存动态指标 | `cache_l1/runtime_cache_l1.cpp`、`cache_l1i/runtime_cache_l1i.cpp`、`cache_l2/runtime_cache_l2.cpp`、`cache_l3/runtime_cache_l3.cpp` | 对应 `traits/cache_*/runtime_*.cpp` | 缓存带宽、延迟、miss/命中行为等运行时测量（当前静态缓存几何仍由 `cache_*` facts 提供） |
+| 核心间通信延迟 | `src/collectors/core_to_core_latency/dynamic_core_to_core_latency.cpp` | `src/traits/core_to_core_latency/dynamic_core_to_core_latency.cpp` | 类似双线程绑核 + 缓存一致性 compare-exchange 的实测延迟矩阵、热力图、统计摘要 |
+| 其他硬件/加速器 | `src/collectors/accelerator/static_accelerator.cpp`、`src/collectors/accelerator/dynamic_accelerator.cpp` | `src/traits/accelerator/static_accelerator.cpp`、`src/traits/accelerator/dynamic_accelerator.cpp` | GPU/NPU/其他加速器的静态与动态指标；与当前 CPU facts 分层独立 |
+
+分层约定：
+
+- **所有 collector，无论静态还是动态，都放在 `src/collectors/<硬件部位>/` 下**；同一硬件部位的静态/动态内容通过文件名区分（`runtime_*.cpp`、`dynamic_*.cpp`、`static_*.cpp`），不建立单独的 `*_runtime/` 目录；
+- 已有静态 collector 目录（例如 `cpu_frequency/`、`cpu_mapping/`、`cache_l1/l2/l3/`）后续直接新增 `runtime_*.cpp` 等文件，不移动静态实现；
+- 当前 `src/collectors/` 中的现有 collector 只承载静态硬件 facts，输出 `FactLayer`；未来静态内存/加速器硬件事实也放 `src/collectors/`；
+- 未来动态 collector 可在内部或调度层使用独立的 runtime metrics 结果对象、`config/metrics.json` 和 `schema/metrics.schema.json`，但不写入静态 `FactLayer`；
+- `src/traits/` 继续按硬件部位划分；同一硬件部位下静态 facts 的 traits 与 runtime metrics 的 traits 通过不同源文件区分（`static_*.cpp` / `dynamic_*.cpp` / `runtime_*.cpp`），避免同名覆盖；
+- NUMA 静态事实已包含节点 CPU 归属、distance matrix 和节点 `MemTotal`；未来的动态 NUMA 内存使用、带宽和延迟放到 `src/collectors/memory/dynamic_memory.cpp`；
+- 上述规划中的目录和文件当前尚未创建，collector、runtime metrics、schema 或 traits 函数均未实现。
+
 ## 3. 开源代码复用与来源标注
 
 本项目按硬件信息部位组织采集器，核心采集逻辑**直接复用并适配上游源码**，而不是只参考接口重新实现。复用后的代码位于本项目的平台/collector 目录中，项目构建不链接 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features` 的完整工程或库。精确的“上游文件 → 本项目函数”对应关系见 `docs/sources.md`。
@@ -189,7 +218,7 @@ FactDispatchBus::dispatch(selected_collectors)
 - 所有直接复用的代码保留了上游版权/许可证说明，完整许可证原文位于 `docs/licenses/`；
 - 目录名和 collector 划分仍按硬件信息部位组织，不按上游项目划分；为满足许可证要求，移植文件头部会保留上游项目名和版权信息；
 - 上游项目不参与本项目构建链接；当前 vcpkg 只引入通用库 `nlohmann/json`；
-- `third_party/` 没有存放上游完整工程；如果后续新增移植片段，需要同步更新 `docs/sources.md` 和 `docs/licenses/`；
+- 项目没有 `third_party/` 目录存放上游完整工程；如果后续新增移植片段，需要同步更新 `docs/sources.md` 和 `docs/licenses/`；
 - `numactl`/`libnuma` 当前不进入静态采集主链路，如后续需要运行时绑定策略再单独评估和登记许可证。
 
 ## 4. 项目目录结构
@@ -201,7 +230,6 @@ FactDispatchBus::dispatch(selected_collectors)
 ├── CMakeLists.txt                 # CMake 构建配置：链接 nlohmann_json 并注册 CTest
 ├── CMakePresets.json              # vcpkg Debug/Release presets（Ninja）
 ├── vcpkg.json                     # vcpkg manifest：仅声明 nlohmann-json
-├── resources/                     # 静态资源目录（模板、固定数据等）
 ├── tmp/                           # 临时结果保存目录（不入库）
 ├── cmake/
 │   └── toolchains/aarch64-linux-gnu.cmake  # AArch64 交叉编译工具链文件
@@ -214,7 +242,7 @@ FactDispatchBus::dispatch(selected_collectors)
 ├── include/hwpersonal/            # 公共头文件
 │   ├── fact.hpp                   # Fact/FactLayer/JsonValue/状态与 JSON 接口
 │   ├── config.hpp                 # 配置加载模型与开关、错误信息
-│   ├── collectors.hpp             # collector 声明与统一注册入口
+│   ├── collectors.hpp             # Collector 接口、对象类与统一注册入口
 │   ├── dispatch.hpp               # FactDispatchBus 与 DispatchResult
 │   ├── merge.hpp                  # 多来源合并接口
 │   ├── normalize.hpp              # 事实规范化接口
@@ -226,13 +254,12 @@ FactDispatchBus::dispatch(selected_collectors)
 │   ├── cli.hpp                    # CLI 入口声明
 │   └── platform/{linux,x86,arm64}/# 平台接口头文件
 ├── schema/
-│   └── facts.schema.json          # facts JSON Schema
+│   └── facts.schema.json          # facts JSON Schema（未来 metrics.schema.json 预留）
 ├── src/
 │   ├── main.cpp                   # 统一 CLI 入口（转发到 cli）
 │   ├── app/fact_dispatch_bus.cpp  # 事实层调度总线和 FactLayer 组装
 │   ├── app/traits_dispatch_bus.cpp # 特征层调度总线和特征函数注册表
 │   ├── cli/cli.cpp                # facts/traits/list-collectors/--version CLI
-│   ├── common/                    # 后续公共类型扩展
 │   ├── config/config.cpp          # nlohmann/json 解析 collectors.json
 │   ├── utils/                     # 公共辅助：int_vector_to_json、cache_helpers、traits_helpers
 │   ├── platform/
@@ -251,7 +278,7 @@ FactDispatchBus::dispatch(selected_collectors)
 │   │   ├── merge/fact_merge.cpp   # 多来源合并与冲突保留
 │   │   ├── normalize/             # fact 规范化（排序/时间戳）
 │   │   └── validate/              # fact 结构校验
-│   ├── collectors/                # 每个硬件信息部位一个 collector
+│   ├── collectors/                # 每个硬件信息部位一个 collector（静态/动态同目录、不同文件）
 │   │   ├── cpu_arch/
 │   │   ├── cpu_microarch/
 │   │   ├── cpu_cores/
@@ -284,11 +311,9 @@ FactDispatchBus::dispatch(selected_collectors)
 │       ├── cache_other/
 │       ├── isa_x86/
 │       └── isa_arm/
-├── third_party/                   # 预留目录；当前复用代码已重组进 src/，许可证见 docs/licenses/
-├── tests/
-│   ├── unit/                      # collector/fallback/config/dispatch/merge/traits 测试
-│   └── fixtures/facts_required_metrics.json  # facts 输出字段 fixture
-└── tools/                         # 后续开发辅助脚本
+└── tests/
+    ├── unit/                      # collector/fallback/config/dispatch/merge/traits 测试
+    └── fixtures/facts_required_metrics.json  # facts 输出字段 fixture
 ```
 
 ## 5. 构建、运行与测试
@@ -425,6 +450,7 @@ AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cm
 - 配置解析和指标开关已接入，调度总线按 JSON bool 值决定 collector/metric 采集；
 - 拓扑/缓存/频率/核心类型/NUMA/亲和性、ISA、CPU 标识及微架构识别已复用并适配 `hwloc`、`cpuinfo`、`cpu_features` 代码，映射见 `docs/sources.md`；
 - 已提供 `src/core/merge/`、`src/core/normalize/`、`src/core/validate/`、`src/traits/` 基础实现和 `schema/facts.schema.json`；
+- 已明确未来动态信息、内存、缓存实测、核心间延迟和其他硬件统一在 `src/collectors/` 与 `src/traits/` 下按硬件部位、以不同源文件区分静态/动态内容（当前尚未实现）；
 - CMake 构建通过并启用 `-Wall -Wextra`，不依赖硬件采集项目；
 - 当前 WSL x86_64 环境 CTest 22 项全部通过；
 - AArch64 已提供交叉工具链文件，但本机缺少 `aarch64-linux-gnu-g++`，尚未完成真实 AArch64 编译/运行验证；

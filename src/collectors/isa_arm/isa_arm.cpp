@@ -4,7 +4,9 @@
 
 namespace hwpersonal {
 
-FactList collect_isa_arm(const CollectionConfig& config) {
+IsaArmCollector::IsaArmCollector() : CollectorBase("isa_arm") {}
+
+FactList IsaArmCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto info = platform::arm64::read_isa_info();
   const FactStatus status = info.supported ? FactStatus::Ok : FactStatus::Unsupported;

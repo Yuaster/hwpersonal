@@ -12,7 +12,9 @@
 
 namespace hwpersonal {
 
-FactList collect_core_type(const CollectionConfig& config) {
+CoreTypeCollector::CoreTypeCollector() : CollectorBase("core_type") {}
+
+FactList CoreTypeCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto online = platform::linux::online_cpus();
   const auto sets = platform::linux::read_core_type_cpu_sets();

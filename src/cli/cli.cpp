@@ -96,7 +96,7 @@ int run_cli(int argc, char** argv) {
 
   if (list_collectors) {
     for (const auto& collector : registered_collectors()) {
-      std::cout << collector.name << "\n";
+      std::cout << collector->name() << "\n";
     }
     return 0;
   }

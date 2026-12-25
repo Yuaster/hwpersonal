@@ -9,7 +9,9 @@
 
 namespace hwpersonal {
 
-FactList collect_cpu_cores(const CollectionConfig& config) {
+CpuCoresCollector::CpuCoresCollector() : CollectorBase("cpu_cores") {}
+
+FactList CpuCoresCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto entries = platform::linux::read_cpu_topology();
   const auto online = platform::linux::online_cpus();
