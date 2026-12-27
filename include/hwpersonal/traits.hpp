@@ -6,6 +6,11 @@
 
 namespace hwpersonal {
 
+struct TraitsFeatureEntry {
+  std::string name;
+  void (*run)(const FactLayer&, JsonValue&);
+};
+
 struct TraitsLayer {
   std::string version = "0.1";
   std::string observed_at;

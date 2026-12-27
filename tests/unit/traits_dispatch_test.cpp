@@ -81,6 +81,15 @@ int main() {
     return 12;
   }
 
+  const auto loaded_traits =
+      hwpersonal::load_traits_layer_file(traits_path, &error);
+  if (!loaded_traits || loaded_traits->data != from_file.traits.data ||
+      loaded_traits->observed_at != from_file.traits.observed_at ||
+      loaded_traits->source_facts.facts.size() !=
+          from_file.traits.source_facts.facts.size()) {
+    return 16;
+  }
+
   const auto missing = traits_bus.dispatch_from_file("/tmp/hwpersonal_missing_facts.json");
   if (missing.errors.empty()) {
     return 13;

@@ -27,6 +27,10 @@ struct CpuTopologyEntry {
   int core = -1;
   int cluster = -1;
   std::vector<int> siblings;
+  std::vector<int> package_cpus;
+  std::vector<int> die_cpus;
+  std::vector<int> cluster_cpus;
+  long long capacity = -1;
 };
 
 std::vector<int> online_cpus();

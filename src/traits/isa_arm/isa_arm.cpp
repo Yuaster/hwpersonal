@@ -21,6 +21,11 @@ void append_isa_arm(const FactLayer& facts, JsonValue& out) {
       arm["sve_vl_bytes"] = *value;
     }
   }
+  if (const auto* value = trait_fact_value(facts, "isa_arm.sme_vl_bytes")) {
+    if (!value->is_null()) {
+      arm["sme_vl_bytes"] = *value;
+    }
+  }
   if (!arm.empty()) {
     out["isa_arm"] = std::move(arm);
   }

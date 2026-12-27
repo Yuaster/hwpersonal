@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hwpersonal hwloc-style CPU topology output",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "observed_at", "topology"],
+  "properties": {
+    "version": { "type": "string" },
+    "observed_at": { "type": "string" },
+    "topology": { "$ref": "#/$defs/topologyObject" }
+  },
+  "$defs": {
+    "topologyObject": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "os_index", "cpuset"],
+      "properties": {
+        "type": { "type": "string" },
+        "os_index": { "type": "integer" },
+        "cpuset": {
+          "type": "array",
+          "items": { "type": "integer" }
+        },
+        "nodeset": {
+          "type": "array",
+          "items": { "type": "integer" }
+        },
+        "attributes": { "type": "object" },
+        "children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/topologyObject" }
+        },
+        "caches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/topologyObject" }
+        },
+        "memory_children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/topologyObject" }
+        }
+      }
+    }
+  }
+}

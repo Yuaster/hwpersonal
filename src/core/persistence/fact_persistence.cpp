@@ -1,9 +1,10 @@
 #include "hwpersonal/persistence.hpp"
 
-#include <fstream>
 #include <string>
 
 #include <nlohmann/json.hpp>
+
+#include "hwpersonal/utils/file_io.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -29,50 +30,21 @@ std::optional<FactStatus> parse_status(const std::string& value) {
 bool save_fact_layer_file(const FactLayer& layer,
                           const std::string& path,
                           std::string* error) {
-  std::ofstream out(path);
-  if (!out) {
-    return set_error(error, "cannot open fact file for writing: " + path);
-  }
-  out << facts_to_json(layer);
-  if (!out.good()) {
-    return set_error(error, "failed to write fact file: " + path);
-  }
-  return true;
+  return utils::write_text_file(path, facts_to_json(layer), "fact file", error);
 }
 
-std::optional<FactLayer> load_fact_layer_file(const std::string& path, std::string* error) {
-  std::ifstream in(path);
-  if (!in) {
-    set_error(error, "cannot open fact file: " + path);
+std::optional<FactLayer> parse_facts_object(const JsonValue& facts,
+                                            const std::string& version,
+                                            const std::string& observed_at,
+                                            std::string* error) {
+  if (!facts.is_object()) {
+    set_error(error, "facts must be an object");
     return std::nullopt;
   }
-
-  nlohmann::json root;
-  try {
-    in >> root;
-  } catch (const nlohmann::json::exception& ex) {
-    set_error(error, std::string("invalid fact JSON in ") + path + ": " + ex.what());
-    return std::nullopt;
-  }
-  if (!root.is_object()) {
-    set_error(error, "fact file root must be an object: " + path);
-    return std::nullopt;
-  }
-
   FactLayer layer;
-  const auto version_it = root.find("version");
-  const auto observed_it = root.find("observed_at");
-  const auto facts_it = root.find("facts");
-  if (version_it == root.end() || !version_it->is_string() ||
-      observed_it == root.end() || !observed_it->is_string() ||
-      facts_it == root.end() || !facts_it->is_object()) {
-    set_error(error, "fact file requires string version/observed_at and object facts: " + path);
-    return std::nullopt;
-  }
-  layer.version = version_it->get<std::string>();
-  layer.observed_at = observed_it->get<std::string>();
-
-  for (auto collector_it = facts_it->begin(); collector_it != facts_it->end(); ++collector_it) {
+  layer.version = version;
+  layer.observed_at = observed_at;
+  for (auto collector_it = facts.begin(); collector_it != facts.end(); ++collector_it) {
     if (!collector_it.value().is_object()) {
       set_error(error, "collector entry must be an object: " + collector_it.key());
       return std::nullopt;
@@ -116,6 +88,33 @@ std::optional<FactLayer> load_fact_layer_file(const std::string& path, std::stri
     }
   }
   return layer;
+}
+
+std::optional<FactLayer> parse_fact_layer_json(const JsonValue& root,
+                                               std::string* error) {
+  if (!root.is_object()) {
+    set_error(error, "fact file root must be an object");
+    return std::nullopt;
+  }
+  const auto version_it = root.find("version");
+  const auto observed_it = root.find("observed_at");
+  const auto facts_it = root.find("facts");
+  if (version_it == root.end() || !version_it->is_string() ||
+      observed_it == root.end() || !observed_it->is_string() ||
+      facts_it == root.end() || !facts_it->is_object()) {
+    set_error(error, "fact file requires string version/observed_at and object facts");
+    return std::nullopt;
+  }
+  return parse_facts_object(*facts_it, version_it->get<std::string>(),
+                            observed_it->get<std::string>(), error);
+}
+
+std::optional<FactLayer> load_fact_layer_file(const std::string& path, std::string* error) {
+  const auto root = utils::read_json_file(path, "fact file", error);
+  if (!root) {
+    return std::nullopt;
+  }
+  return parse_fact_layer_json(*root, error);
 }
 
 }  // namespace hwpersonal

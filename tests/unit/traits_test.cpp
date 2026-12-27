@@ -31,6 +31,9 @@ int main() {
     return 4;
   }
   if (!traits.data.contains("cache_l1i") || !traits.data.contains("numa") ||
+      !traits.data.contains("cpu_capability") ||
+      !traits.data["cpu_capability"].contains("data_types") ||
+      !traits.data["cpu_capability"].contains("theoretical_peak") ||
       !traits.data["numa"].contains("numa_distance_matrix") ||
       !traits.data["cache_l3"].contains("cache_id") ||
       !traits.data["cpu_mapping"].contains("topology_summary") ||

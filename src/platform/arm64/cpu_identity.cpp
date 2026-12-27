@@ -46,7 +46,7 @@ std::string vendor_name(uint32_t implementer) {
     case 0x46:
       return "fujitsu";
     case 0x48:
-      return "hisilicon";
+      return "huawei";
     case 0x49:
       return "infineon";
     case 0x4d:
@@ -78,60 +78,321 @@ std::string vendor_name(uint32_t implementer) {
   }
 }
 
-// Selected ARM64 part IDs adapted from cpuinfo src/arm/uarch.c.
-std::string arm_part_uarch(uint32_t part, uint32_t variant) {
-  switch (part) {
-    case 0xD01:
-      return "cortex_a32";
-    case 0xD03:
-      return "cortex_a53";
-    case 0xD04:
-      return "cortex_a35";
-    case 0xD05:
-      return variant == 0 ? "cortex_a55r0" : "cortex_a55";
-    case 0xD06:
-      return "cortex_a65";
-    case 0xD07:
-      return "cortex_a57";
-    case 0xD08:
-      return "cortex_a72";
-    case 0xD09:
-      return "cortex_a73";
-    case 0xD0A:
-      return "cortex_a75";
-    case 0xD0B:
-      return "cortex_a76";
-    case 0xD0C:
-      return "neoverse_n1";
-    case 0xD0D:
-      return "cortex_a77";
-    case 0xD0E:
-      return "cortex_a76";
-    case 0xD40:
-      return "neoverse_v1";
-    case 0xD41:
-    case 0xD4B:
-      return "cortex_a78";
-    case 0xD44:
-      return "cortex_x1";
-    case 0xD46:
-      return "cortex_a510";
-    case 0xD47:
-      return "cortex_a710";
-    case 0xD48:
-      return "cortex_x2";
-    case 0xD49:
-      return "neoverse_n2";
-    case 0xD4A:
-      return "neoverse_e1";
-    case 0xD4D:
-      return "cortex_a715";
-    case 0xD4E:
-      return "cortex_x3";
-    case 0xD4F:
-      return "neoverse_v2";
+// Adapted from cpuinfo src/arm/uarch.c; the AArch64 branch of
+// cpuinfo_arm_decode_vendor_uarch().
+void decode_vendor_uarch(uint32_t midr, std::string& vendor, std::string& uarch) {
+  const uint32_t implementer = (midr & kMidrImplementerMask) >> 24;
+  const uint32_t variant = (midr & kMidrVariantMask) >> 20;
+  const uint32_t part = (midr & kMidrPartMask) >> 4;
+  vendor = vendor_name(implementer);
+  uarch = "unknown";
+
+  switch (implementer) {
+    case 'A':
+      vendor = "arm";
+      switch (part) {
+        case 0xD01:
+          uarch = "cortex_a32";
+          break;
+        case 0xD03:
+          uarch = "cortex_a53";
+          break;
+        case 0xD04:
+          uarch = "cortex_a35";
+          break;
+        case 0xD05:
+          uarch = variant == 0 ? "cortex_a55r0" : "cortex_a55";
+          break;
+        case 0xD06:
+          uarch = "cortex_a65";
+          break;
+        case 0xD07:
+          uarch = "cortex_a57";
+          break;
+        case 0xD08:
+          uarch = "cortex_a72";
+          break;
+        case 0xD09:
+          uarch = "cortex_a73";
+          break;
+        case 0xD0A:
+          uarch = "cortex_a75";
+          break;
+        case 0xD0B:
+          uarch = "cortex_a76";
+          break;
+        case 0xD0C:
+          uarch = "neoverse_n1";
+          break;
+        case 0xD0D:
+          uarch = "cortex_a77";
+          break;
+        case 0xD0E:  // Cortex-A76AE
+          uarch = "cortex_a76";
+          break;
+        case 0xD40:  // Neoverse V1
+          uarch = "neoverse_v1";
+          break;
+        case 0xD41:  // Cortex-A78
+        case 0xD4B:  // Cortex-A78C
+          uarch = "cortex_a78";
+          break;
+        case 0xD44:  // Cortex-X1
+          uarch = "cortex_x1";
+          break;
+        case 0xD46:  // Cortex-A510
+          uarch = "cortex_a510";
+          break;
+        case 0xD47:  // Cortex-A710
+          uarch = "cortex_a710";
+          break;
+        case 0xD48:  // Cortex-X2
+          uarch = "cortex_x2";
+          break;
+        case 0xD49:  // Neoverse N2
+          uarch = "neoverse_n2";
+          break;
+        case 0xD4A:  // Neoverse E1
+          uarch = "neoverse_e1";
+          break;
+        case 0xD4D:  // Cortex-A715
+          uarch = "cortex_a715";
+          break;
+        case 0xD4E:  // Cortex-X3
+          uarch = "cortex_x3";
+          break;
+        case 0xD4F:  // Neoverse V2
+          uarch = "neoverse_v2";
+          break;
+        case 0xD80:  // Cortex-A520
+          uarch = "cortex_a520";
+          break;
+        case 0xD81:  // Cortex-A720
+          uarch = "cortex_a720";
+          break;
+        case 0xD82:  // Cortex-X4
+          uarch = "cortex_x4";
+          break;
+        case 0xD83:  // Neoverse V3AE
+        case 0xD84:  // Neoverse V3
+          uarch = "neoverse_v3";
+          break;
+        case 0xD85:  // Cortex-X925
+          uarch = "cortex_x925";
+          break;
+        case 0xD87:  // Cortex-A725
+          uarch = "cortex_a725";
+          break;
+        case 0xD8A:  // Lumex-C1-Nano
+          uarch = "lumex_c1_nano";
+          break;
+        case 0xD8B:  // Lumex-C1-Pro
+          uarch = "lumex_c1_pro";
+          break;
+        case 0xD8C:  // Lumex-C1-Ultra
+          uarch = "lumex_c1_ultra";
+          break;
+        case 0xD8F:  // Cortex-A320
+          uarch = "cortex_a320";
+          break;
+        case 0xD90:  // Lumex-C1-Premium
+          uarch = "lumex_c1_premium";
+          break;
+        case 0xD96:  // Arm C2-Ultra
+          uarch = "lumex_c2_ultra";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'B':
+      vendor = "broadcom";
+      switch (part) {
+        case 0x00F:
+          uarch = "brahma_b15";
+          break;
+        case 0x100:
+          uarch = "brahma_b53";
+          break;
+        case 0x516:
+          vendor = "cavium";
+          uarch = "thunderx2";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'C':
+      vendor = "cavium";
+      switch (part) {
+        case 0x0A0:  // ThunderX
+        case 0x0A1:  // ThunderX 88XX
+        case 0x0A2:  // ThunderX 81XX
+        case 0x0A3:  // ThunderX 83XX
+          uarch = "thunderx";
+          break;
+        case 0x0AF:  // ThunderX2 99XX
+          uarch = "thunderx2";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'H':
+      vendor = "huawei";
+      switch (part) {
+        case 0xD01:  // Kunpeng 920 series
+          uarch = "taishan_v110";
+          break;
+        case 0xD40:  // Kirin 980 Big/Medium cores -> Cortex-A76
+          vendor = "arm";
+          uarch = "cortex_a76";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'N':
+      vendor = "nvidia";
+      switch (part) {
+        case 0x000:
+          uarch = "denver";
+          break;
+        case 0x003:
+          uarch = "denver2";
+          break;
+        case 0x004:
+          uarch = "carmel";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'P':
+      vendor = "apm";
+      if (part == 0x000) {
+        uarch = "xgene";
+      }
+      break;
+    case 'Q':
+      vendor = "qualcomm";
+      switch (part) {
+        case 0x201:  // Kryo Silver
+        case 0x205:  // Kryo Gold
+        case 0x211:  // Kryo Silver
+          uarch = "kryo";
+          break;
+        case 0x800:  // Kryo 260/280 Gold -> Cortex-A73
+          vendor = "arm";
+          uarch = "cortex_a73";
+          break;
+        case 0x801:  // Kryo 260/280 Silver -> Cortex-A53
+          vendor = "arm";
+          uarch = "cortex_a53";
+          break;
+        case 0x802:  // Kryo 385 Gold -> Cortex-A75
+          vendor = "arm";
+          uarch = "cortex_a75";
+          break;
+        case 0x803:  // Kryo 385 Silver -> Cortex-A55r0
+          vendor = "arm";
+          uarch = "cortex_a55r0";
+          break;
+        case 0x804:  // Kryo 485 Gold -> Cortex-A76
+          vendor = "arm";
+          uarch = "cortex_a76";
+          break;
+        case 0x805:  // Kryo 485 Silver -> Cortex-A55
+          vendor = "arm";
+          uarch = "cortex_a55";
+          break;
+        case 0x001:
+          uarch = "oryon";
+          break;
+        case 0x002:
+          uarch = "oryon_v3";
+          break;
+        case 0x003:
+          uarch = "oryon_v4";
+          break;
+        case 0xC00:
+          uarch = "falkor";
+          break;
+        case 0xC01:
+          uarch = "saphira";
+          break;
+        default:
+          break;
+      }
+      break;
+    case 'S': {
+      vendor = "samsung";
+      switch (midr & (kMidrVariantMask | kMidrPartMask)) {
+        case 0x00100010:
+          uarch = "exynos_m1";
+          break;
+        case 0x00400010:
+          uarch = "exynos_m2";
+          break;
+        case 0x00100020:
+          uarch = "exynos_m3";
+          break;
+        case 0x00100030:
+          uarch = "exynos_m4";
+          break;
+        case 0x00100040:
+          uarch = "exynos_m5";
+          break;
+        default:
+          break;
+      }
+      break;
+    }
+    case 'a':
+      vendor = "apple";
+      switch (part) {
+        case 0x022:
+        case 0x024:
+        case 0x028:
+          uarch = "icestorm";
+          break;
+        case 0x023:
+        case 0x025:
+        case 0x029:
+          uarch = "firestorm";
+          break;
+        case 0x032:
+        case 0x034:
+        case 0x038:
+          uarch = "blizzard";
+          break;
+        case 0x033:
+        case 0x035:
+        case 0x039:
+          uarch = "avalanche";
+          break;
+        case 0x042:
+        case 0x044:
+        case 0x048:
+          uarch = "coll_sawtooth";
+          break;
+        case 0x043:
+        case 0x045:
+        case 0x049:
+          uarch = "coll_everest";
+          break;
+        case 0x052:
+          uarch = "donan_sawtooth";
+          break;
+        case 0x053:
+          uarch = "donan_everest";
+          break;
+        default:
+          break;
+      }
+      break;
     default:
-      return "unknown";
+      break;
   }
 }
 
@@ -223,12 +484,7 @@ ArmCpuIdentity read_cpu_identity(int cpu) {
     identity.variant = static_cast<int>((midr & kMidrVariantMask) >> 20);
     identity.part = static_cast<int>((midr & kMidrPartMask) >> 4);
     identity.revision = static_cast<int>(midr & kMidrRevisionMask);
-    identity.vendor = vendor_name(static_cast<uint32_t>(identity.implementer));
-    if (identity.implementer == 0x41) {
-      identity.microarchitecture =
-          arm_part_uarch(static_cast<uint32_t>(identity.part),
-                         static_cast<uint32_t>(identity.variant));
-    }
+    decode_vendor_uarch(midr, identity.vendor, identity.microarchitecture);
   }
 #endif
   return identity;

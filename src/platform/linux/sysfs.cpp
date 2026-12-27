@@ -143,6 +143,25 @@ std::string join_ints(const std::vector<int>& values) {
   return out.str();
 }
 
+std::vector<int> read_topology_group_cpus(const std::string& base,
+                                          const char* new_name,
+                                          const char* old_name) {
+  std::vector<int> cpus;
+  if (new_name != nullptr) {
+    cpus = read_path_as_cpumask(base + new_name);
+    if (cpus.empty()) {
+      cpus = read_path_as_cpulist(base + new_name + "_list");
+    }
+  }
+  if (cpus.empty() && old_name != nullptr) {
+    cpus = read_path_as_cpumask(base + old_name);
+    if (cpus.empty()) {
+      cpus = read_path_as_cpulist(base + std::string(old_name) + "_list");
+    }
+  }
+  return cpus;
+}
+
 std::optional<uint64_t> read_hex_file(const std::string& path) {
   const auto text = read_text_file(path);
   if (!text || text->empty()) {
@@ -392,20 +411,24 @@ std::vector<CpuTopologyEntry> read_cpu_topology() {
       entry.cluster = static_cast<int>(*cluster);
     }
 
-    // New kernels expose core_cpus / package_cpus; older kernels expose
-    // thread_siblings / core_siblings. Prefer the cpumask, then fall back to
-    // the *_list variant.
-    if (path_exists(base + "core_cpus")) {
-      entry.siblings = read_path_as_cpumask(base + "core_cpus");
-    } else if (path_exists(base + "thread_siblings")) {
-      entry.siblings = read_path_as_cpumask(base + "thread_siblings");
-    }
-    if (entry.siblings.empty()) {
-      entry.siblings = read_path_as_cpulist(base + "thread_siblings_list");
-    }
+    // New kernels expose core_cpus / package_cpus / die_cpus / cluster_cpus;
+    // older kernels expose thread_siblings / core_siblings. Prefer the cpumask,
+    // then fall back to the *_list variant, matching hwloc look_sysfscpu().
+    entry.siblings = read_topology_group_cpus(base, "core_cpus", "thread_siblings");
     filter_online_and_sort(entry.siblings, online_set);
     if (entry.siblings.empty()) {
       entry.siblings.push_back(cpu);
+    }
+
+    entry.package_cpus = read_topology_group_cpus(base, "package_cpus", "core_siblings");
+    filter_online_and_sort(entry.package_cpus, online_set);
+    entry.die_cpus = read_topology_group_cpus(base, "die_cpus", nullptr);
+    filter_online_and_sort(entry.die_cpus, online_set);
+    entry.cluster_cpus = read_topology_group_cpus(base, "cluster_cpus", nullptr);
+    filter_online_and_sort(entry.cluster_cpus, online_set);
+    if (const auto capacity = read_integer_file(
+            "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpu_capacity")) {
+      entry.capacity = *capacity;
     }
 
     if (entry.siblings.size() > 1) {
@@ -484,6 +507,43 @@ std::vector<CpuTopologyEntry> read_cpu_topology() {
                            entry.siblings.end());
     }
   }
+
+  // Fill package/die/cluster CPU sets for CPUs whose sysfs group masks were
+  // missing (for example CPUs resolved through the CPUID topology fallback),
+  // and for old kernels that only expose per-CPU IDs.
+  std::map<int, std::vector<int>> package_members;
+  std::map<std::pair<int, int>, std::vector<int>> die_members;
+  std::map<std::pair<int, int>, std::vector<int>> cluster_members;
+  for (const auto& entry : entries) {
+    if (entry.package >= 0) {
+      package_members[entry.package].push_back(entry.cpu);
+    }
+    if (entry.die >= 0) {
+      die_members[{entry.package, entry.die}].push_back(entry.cpu);
+    }
+    if (entry.cluster >= 0) {
+      cluster_members[{entry.package, entry.cluster}].push_back(entry.cpu);
+    }
+  }
+  for (auto& entry : entries) {
+    if (entry.package_cpus.empty() && entry.package >= 0) {
+      entry.package_cpus = package_members[entry.package];
+    }
+    if (entry.die_cpus.empty() && entry.die >= 0) {
+      entry.die_cpus = die_members[{entry.package, entry.die}];
+    }
+    if (entry.cluster_cpus.empty() && entry.cluster >= 0) {
+      entry.cluster_cpus = cluster_members[{entry.package, entry.cluster}];
+    }
+    for (auto* group : {&entry.package_cpus, &entry.die_cpus, &entry.cluster_cpus}) {
+      std::sort(group->begin(), group->end());
+      group->erase(std::unique(group->begin(), group->end()), group->end());
+    }
+  }
+  std::sort(entries.begin(), entries.end(),
+            [](const CpuTopologyEntry& a, const CpuTopologyEntry& b) {
+              return a.cpu < b.cpu;
+            });
   return entries;
 }
 

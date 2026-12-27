@@ -1,0 +1,8 @@
+.git
+.gitignore
+build/
+tmp/
+docs/
+*.md
+.vscode/
+.idea/

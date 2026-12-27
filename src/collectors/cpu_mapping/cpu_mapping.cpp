@@ -1,16 +1,6 @@
-/*
- * Allowed CPU-set reading adapted from hwloc 2.16.0
- * hwloc_linux_find_kernel_nr_cpus() and hwloc_linux_get_tid_cpubind()
- * in hwloc/topology-linux.c (BSD-3-Clause).
- * See docs/licenses/hwloc-COPYING.
- */
-
 #include "hwpersonal/collectors.hpp"
 
-#include <sched.h>
-
 #include <algorithm>
-#include <fstream>
 #include <map>
 #include <set>
 #include <sstream>
@@ -18,58 +8,12 @@
 #include <vector>
 
 #include "hwpersonal/platform/arm64/cpu_identity.hpp"
+#include "hwpersonal/platform/linux/affinity.hpp"
 #include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/platform/x86/cpu_identity.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
-namespace {
-
-std::vector<int> read_allowed_cpus() {
-  // hwloc sizes the CPU set dynamically so it also works on systems with
-  // more CPUs than the compile-time CPU_SETSIZE.
-  int nr_cpus = 1;
-  if (const auto possible =
-          platform::linux::read_path_as_cpulist("/sys/devices/system/cpu/possible");
-      !possible.empty()) {
-    nr_cpus = possible.back() + 1;
-  }
-
-  while (nr_cpus > 0) {
-    const size_t setsize = CPU_ALLOC_SIZE(nr_cpus);
-    cpu_set_t* set = CPU_ALLOC(nr_cpus);
-    if (set == nullptr) {
-      break;
-    }
-    const int err = sched_getaffinity(0, setsize, set);
-    if (err == 0) {
-      std::vector<int> cpus;
-      for (int cpu = 0; cpu < nr_cpus; ++cpu) {
-        if (CPU_ISSET_S(cpu, setsize, set)) {
-          cpus.push_back(cpu);
-        }
-      }
-      CPU_FREE(set);
-      return cpus;
-    }
-    CPU_FREE(set);
-    nr_cpus *= 2;
-    if (nr_cpus > 65536) {
-      break;
-    }
-  }
-
-  std::ifstream in("/proc/self/status");
-  std::string line;
-  while (std::getline(in, line)) {
-    if (line.rfind("Cpus_allowed_list:", 0) == 0) {
-      return platform::linux::parse_cpu_list(line.substr(18));
-    }
-  }
-  return {};
-}
-
-}  // namespace
 
 CpuMappingCollector::CpuMappingCollector() : CollectorBase("cpu_mapping") {}
 
@@ -88,6 +32,11 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         row["core"] = entry.core;
         row["cluster"] = entry.cluster;
         row["siblings"] = int_vector_to_json(entry.siblings);
+        row["package_cpus"] = int_vector_to_json(entry.package_cpus);
+        row["die_cpus"] = int_vector_to_json(entry.die_cpus);
+        row["cluster_cpus"] = int_vector_to_json(entry.cluster_cpus);
+        row["capacity"] =
+            entry.capacity >= 0 ? JsonValue(entry.capacity) : JsonValue(nullptr);
         rows.push_back(std::move(row));
       }
       add_fact(facts, "cpu_mapping", "logical_to_physical", std::move(rows), "table",
@@ -116,7 +65,7 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
   }
 
   if (config.enabled("cpu_mapping", "allowed_cpuset")) {
-    const auto cpus = read_allowed_cpus();
+    const auto cpus = platform::linux::read_allowed_cpus();
     if (!cpus.empty()) {
       add_fact(facts, "cpu_mapping", "allowed_cpuset", int_vector_to_json(cpus), "list",
                FactStatus::Ok, "sched_getaffinity(0)", "effective");
@@ -167,6 +116,15 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         row["cluster"] = group.cluster;
         row["logical_cpus"] = int_vector_to_json(group.logical_cpus);
         row["threads_per_core"] = static_cast<int>(group.logical_cpus.size());
+        long long capacity = -1;
+        for (const auto& entry : entries) {
+          if (entry.capacity >= 0 &&
+              std::find(group.logical_cpus.begin(), group.logical_cpus.end(), entry.cpu) !=
+                  group.logical_cpus.end()) {
+            capacity = std::max(capacity, entry.capacity);
+          }
+        }
+        row["capacity"] = capacity >= 0 ? JsonValue(capacity) : JsonValue(nullptr);
 
 #if defined(__x86_64__) || defined(__i386__)
         {
@@ -266,6 +224,11 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
       std::map<int, std::set<int>> package_dies;
       std::map<int, std::set<int>> package_clusters;
       std::map<int, std::set<std::tuple<int, int>>> package_cores;
+      std::map<std::pair<int, int>, std::vector<int>> die_cpus;
+      std::map<std::pair<int, int>, std::vector<int>> cluster_cpus;
+      std::map<std::pair<int, int>, std::set<int>> die_cores;
+      std::map<std::pair<int, int>, std::set<int>> cluster_cores;
+      JsonValue capacity_by_cpu = JsonValue::object();
       for (const auto& entry : entries) {
         if (entry.package >= 0) {
           packages.insert(entry.package);
@@ -274,13 +237,22 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         if (entry.die >= 0) {
           dies.insert(entry.die);
           if (entry.package >= 0) package_dies[entry.package].insert(entry.die);
+          const auto key = std::make_pair(entry.package, entry.die);
+          die_cpus[key].push_back(entry.cpu);
+          if (entry.core >= 0) die_cores[key].insert(entry.core);
         }
         if (entry.cluster >= 0) {
           clusters.insert(entry.cluster);
           if (entry.package >= 0) package_clusters[entry.package].insert(entry.cluster);
+          const auto key = std::make_pair(entry.package, entry.cluster);
+          cluster_cpus[key].push_back(entry.cpu);
+          if (entry.core >= 0) cluster_cores[key].insert(entry.core);
         }
         if (entry.package >= 0 && entry.core >= 0) {
           package_cores[entry.package].insert({entry.die, entry.core});
+        }
+        if (entry.capacity >= 0) {
+          capacity_by_cpu["cpu" + std::to_string(entry.cpu)] = entry.capacity;
         }
       }
 
@@ -301,9 +273,34 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         JsonValue cluster_list = JsonValue::array();
         for (int cluster : package_clusters[package]) cluster_list.push_back(cluster);
         row["clusters"] = std::move(cluster_list);
+
+        JsonValue die_details = JsonValue::array();
+        for (const int die : package_dies[package]) {
+          const auto key = std::make_pair(package, die);
+          JsonValue detail = JsonValue::object();
+          detail["die"] = die;
+          detail["logical_cpus"] = int_vector_to_json(die_cpus[key]);
+          detail["physical_cores"] = static_cast<int>(die_cores[key].size());
+          die_details.push_back(std::move(detail));
+        }
+        row["die_details"] = std::move(die_details);
+
+        JsonValue cluster_details = JsonValue::array();
+        for (const int cluster : package_clusters[package]) {
+          const auto key = std::make_pair(package, cluster);
+          JsonValue detail = JsonValue::object();
+          detail["cluster"] = cluster;
+          detail["logical_cpus"] = int_vector_to_json(cluster_cpus[key]);
+          detail["physical_cores"] = static_cast<int>(cluster_cores[key].size());
+          cluster_details.push_back(std::move(detail));
+        }
+        row["cluster_details"] = std::move(cluster_details);
         package_rows.push_back(std::move(row));
       }
       summary["packages"] = std::move(package_rows);
+      if (!capacity_by_cpu.empty()) {
+        summary["cpu_capacity"] = std::move(capacity_by_cpu);
+      }
       add_fact(facts, "cpu_mapping", "topology_summary", std::move(summary), "table",
                FactStatus::Ok, "sysfs:/sys/devices/system/cpu/cpu*/topology");
     }

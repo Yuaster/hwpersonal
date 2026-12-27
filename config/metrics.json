@@ -1,0 +1,177 @@
+{
+  "version": "0.1",
+  "default_enabled": true,
+  "collectors": {
+    "cpu_virtualization_runtime": {
+      "allowed_cpu_mask": true,
+      "vcpu_count": true,
+      "visible_online_cpu_count": true,
+      "overcommit_ratio": true,
+      "steal_percent": true,
+      "sample_window_ms": true
+    },
+    "cpu_quota_runtime": {
+      "sample_window_ms": true,
+      "cgroup_path": true,
+      "cpu_max": true,
+      "cpu_max_quota_us": true,
+      "cpu_max_period_us": true,
+      "cpu_quota_cores": true,
+      "cpu_weight": true,
+      "nr_periods": true,
+      "nr_throttled": true,
+      "throttled_usec": true,
+      "usage_usec": true,
+      "user_usec": true,
+      "system_usec": true,
+      "throttle_ratio": true,
+      "psi_some_avg10": true,
+      "psi_some_avg60": true,
+      "psi_some_avg300": true,
+      "psi_some_total_us": true,
+      "psi_full_avg10": true,
+      "psi_full_avg60": true,
+      "psi_full_avg300": true,
+      "psi_full_total_us": true,
+      "pressure_cpu_waiting_seconds_total": true
+    },
+    "cpu_isolation_runtime": {
+      "cpuset_cpus_effective": true,
+      "isolated_cpus": true,
+      "nohz_full_cpus": true,
+      "cpu_isolated": true,
+      "scheduler_policy": true,
+      "scheduler_priority": true,
+      "nice": true,
+      "smt_active": true,
+      "irq_affinity": true,
+      "default_irq_affinity": true
+    },
+    "cpu_frequency_runtime": {
+      "per_cpu_current_frequency_khz": true,
+      "current_to_max_frequency_ratio": true,
+      "cpufreq_governor": true,
+      "cpufreq_epp": true,
+      "cpufreq_pstate_driver": true,
+      "cpufreq_min_frequency_khz": true,
+      "cpufreq_max_frequency_khz": true,
+      "frequency_hertz": true,
+      "frequency_avg_hertz": true,
+      "frequency_min_hertz": true,
+      "frequency_max_hertz": true,
+      "scaling_frequency_hertz": true,
+      "scaling_frequency_min_hertz": true,
+      "scaling_frequency_max_hertz": true,
+      "scaling_governor": true,
+      "cpuinfo_frequency_hertz": true
+    },
+    "cpu_utilization_runtime": {
+      "sample_window_ms": true,
+      "per_cpu_user_percent": true,
+      "per_cpu_system_percent": true,
+      "per_cpu_idle_percent": true,
+      "cpu_utilization_percent": true,
+      "loadavg_1m": true,
+      "loadavg_5m": true,
+      "loadavg_15m": true,
+      "processes_running": true,
+      "processes_blocked": true,
+      "runqueue_per_cpu": true,
+      "process_utime_ticks": true,
+      "process_stime_ticks": true,
+      "cpu_seconds_total": true,
+      "cpu_guest_seconds_total": true,
+      "cpu_online": true,
+      "core_throttles_total": true,
+      "package_throttles_total": true
+    },
+    "cpu_schedstat_runtime": {
+      "running_seconds_total": true,
+      "waiting_seconds_total": true,
+      "timeslices_total": true
+    },
+    "cpu_stat_runtime": {
+      "intr_total": true,
+      "context_switches_total": true,
+      "forks_total": true,
+      "boot_time_seconds": true,
+      "procs_running": true,
+      "procs_blocked": true,
+      "softirqs_total": true
+    },
+    "cpu_interrupts_runtime": {
+      "interrupts_total": true
+    },
+    "cpu_softirqs_runtime": {
+      "softirqs_functions_total": true
+    },
+    "cpu_softnet_runtime": {
+      "processed_total": true,
+      "dropped_total": true,
+      "times_squeezed_total": true,
+      "cpu_collision_total": true,
+      "received_rps_total": true,
+      "flow_limit_count_total": true,
+      "backlog_len": true
+    },
+    "cpu_thermal_runtime": {
+      "thermal_zone_temp_celsius": true,
+      "cooling_device_cur_state": true,
+      "cooling_device_max_state": true
+    },
+    "cpu_rapl_runtime": {
+      "rapl_joules_total": true
+    },
+    "cpu_resctrl_runtime": {
+      "resctrl_memory_bandwidth_bytes_total": true,
+      "resctrl_llc_occupancy_bytes": true
+    },
+    "cpu_vulnerabilities_runtime": {
+      "cpu_vulnerabilities_info": true
+    },
+    "cpu_info_runtime": {
+      "cpu_info": true,
+      "cpu_flags": true,
+      "cpu_bugs": true
+    },
+    "cpu_capability_runtime": {
+      "xcr0_mask": true,
+      "xcr0_bits": true,
+      "xcomp_supported_mask": true,
+      "xcomp_permitted_mask": true,
+      "amx_tilecfg_permitted": true,
+      "amx_tiledata_permitted": true,
+      "runtime_isa_flags": true,
+      "runtime_isa_flag_count": true,
+      "sve_vl_bytes": true,
+      "sme_vl_bytes": true,
+      "sve_permitted": true,
+      "sme_permitted": true
+    },
+    "cpu_performance_runtime": {
+      "sustained_gflops_fp64": true,
+      "sustained_gflops_fp32": true,
+      "sustained_gops_int64": true,
+      "cache_latency_ns": true,
+      "cache_read_bandwidth_gbps": true,
+      "cache_write_bandwidth_gbps": true,
+      "core_to_core_latency_ns": true,
+      "core_to_core_latency_summary": true
+    },
+    "numa_runtime": {
+      "sample_window_ms": true,
+      "numa_available": true,
+      "numa_policy_mode": true,
+      "numa_policy_nodemask": true,
+      "numa_preferred_node": true,
+      "numa_interleave_node": true,
+      "numa_mems_allowed": true,
+      "numa_run_node_mask": true,
+      "numa_cpuset_mems_effective": true,
+      "numa_balancing": true,
+      "numa_node_memory_bytes": true,
+      "numa_node_hugepages": true,
+      "numa_weighted_interleave_weights": true
+    }
+  }
+}

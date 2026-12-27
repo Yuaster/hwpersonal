@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "hwpersonal/normalize.hpp"
+#include "hwpersonal/utils/collector_helpers.hpp"
 #include "hwpersonal/validate.hpp"
 
 namespace hwpersonal {
@@ -14,17 +15,8 @@ FactDispatchBus::FactDispatchBus(CollectionConfig config,
     : config_(std::move(config)), collectors_(std::move(collectors)) {}
 
 bool FactDispatchBus::is_collector_enabled(const std::string& collector) const {
-  bool registered = false;
-  for (const auto& entry : collectors_) {
-    if (entry != nullptr && entry->name() == collector) {
-      registered = true;
-      break;
-    }
-  }
-  if (!registered) {
-    return false;
-  }
-  return config_.collector_enabled(collector);
+  return collector_helpers::is_registered(collectors_, collector) &&
+         config_.collector_enabled(collector);
 }
 
 DispatchResult FactDispatchBus::dispatch(
@@ -46,19 +38,7 @@ DispatchResult FactDispatchBus::dispatch(
 
     result.scheduled_collectors.push_back(collector_name);
     try {
-      FactList collected = entry->run(config_);
-      for (Fact& fact : collected) {
-        const size_t dot = fact.path.find('.');
-        if (dot == std::string::npos) {
-          result.facts.facts.push_back(std::move(fact));
-          continue;
-        }
-        const std::string collector = fact.path.substr(0, dot);
-        const std::string metric = fact.path.substr(dot + 1);
-        if (config_.enabled(collector, metric)) {
-          result.facts.facts.push_back(std::move(fact));
-        }
-      }
+      collector_helpers::append_filtered_facts(result.facts, entry->run(config_), config_);
     } catch (const std::exception& ex) {
       result.errors.push_back(collector_name + ": " + ex.what());
     } catch (...) {

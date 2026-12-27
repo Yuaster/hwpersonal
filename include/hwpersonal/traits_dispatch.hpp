@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -7,11 +8,6 @@
 #include "hwpersonal/traits.hpp"
 
 namespace hwpersonal {
-
-struct TraitsFeatureEntry {
-  std::string name;
-  void (*run)(const FactLayer&, JsonValue&);
-};
 
 const std::vector<TraitsFeatureEntry>& registered_traits_features();
 
@@ -42,5 +38,8 @@ class TraitsDispatchBus {
 bool save_traits_layer_file(const TraitsLayer& traits,
                             const std::string& path,
                             std::string* error = nullptr);
+
+std::optional<TraitsLayer> load_traits_layer_file(const std::string& path,
+                                                  std::string* error = nullptr);
 
 }  // namespace hwpersonal

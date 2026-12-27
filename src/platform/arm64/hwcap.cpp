@@ -12,9 +12,13 @@
  * Copyright (C) 2012-2017 Georgia Institute of Technology
  * Copyright (C) 2010-2012 Marat Dukhan
  *
- * /proc/self/auxv fallback pattern adapted from google/cpu_features 0.11.0
- * src/hwcaps_linux_or_android.c:
- * Copyright 2023 Google LLC (Apache-2.0; see docs/licenses/).
+ * AArch64 HWCAP/HWCAP2 feature table and /proc/self/auxv fallback adapted
+ * from google/cpu_features 0.11.0:
+ *   include/internal/hwcaps.h
+ *   include/cpuinfo_aarch64.h
+ *   src/impl_aarch64__base_implementation.inl
+ *   src/hwcaps_linux_or_android.c
+ * Copyright 2017 Google LLC (Apache-2.0; see docs/licenses/).
  */
 
 #include "hwpersonal/platform/arm64/hwcap.hpp"
@@ -23,12 +27,12 @@
 #include <algorithm>
 #include <cstdint>
 #include <cstdlib>
+#include <elf.h>
 #include <fstream>
 #include <sstream>
 #include <string>
 #include <sys/auxv.h>
 #include <sys/prctl.h>
-#include <elf.h>
 #include <vector>
 
 #ifndef PR_SVE_GET_VL
@@ -48,35 +52,118 @@
 namespace hwpersonal::platform::arm64 {
 namespace {
 
+struct HwcapFeature {
+  const char* name;
+  int set;  // 1 = AT_HWCAP, 2 = AT_HWCAP2
+  int bit;
+  const char* proc_alias;
+};
+
+// HWCAP/HWCAP2 bits copied from google/cpu_features
+// include/internal/hwcaps.h, with cpuinfo-compatible aliases for the
+// architecture flags used by this project.
+constexpr HwcapFeature kHwcapFeatures[] = {
+    {"fp", 1, 0, nullptr},
+    {"asimd", 1, 1, nullptr},
+    {"evtstrm", 1, 2, nullptr},
+    {"aes", 1, 3, nullptr},
+    {"pmull", 1, 4, nullptr},
+    {"sha1", 1, 5, nullptr},
+    {"sha2", 1, 6, nullptr},
+    {"crc32", 1, 7, nullptr},
+    {"atomics", 1, 8, nullptr},
+    {"fphp", 1, 9, nullptr},
+    {"asimdhp", 1, 10, nullptr},
+    {"cpuid", 1, 11, nullptr},
+    {"rdm", 1, 12, "asimdrdm"},
+    {"jscvt", 1, 13, nullptr},
+    {"fcma", 1, 14, nullptr},
+    {"lrcpc", 1, 15, nullptr},
+    {"dcpop", 1, 16, nullptr},
+    {"sha3", 1, 17, nullptr},
+    {"sm3", 1, 18, nullptr},
+    {"sm4", 1, 19, nullptr},
+    {"asimddp", 1, 20, "dotprod"},
+    {"sha512", 1, 21, nullptr},
+    {"sve", 1, 22, nullptr},
+    {"fhm", 1, 23, "asimdfhm"},
+    {"dit", 1, 24, nullptr},
+    {"uscat", 1, 25, nullptr},
+    {"ilrcpc", 1, 26, nullptr},
+    {"flagm", 1, 27, nullptr},
+    {"ssbs", 1, 28, nullptr},
+    {"sb", 1, 29, nullptr},
+    {"paca", 1, 30, nullptr},
+    {"pacg", 1, 31, nullptr},
+    {"f8mm", 1, 35, nullptr},
+    {"sme_mop4", 1, 47, nullptr},
+    {"dcpodp", 2, 0, nullptr},
+    {"sve2", 2, 1, nullptr},
+    {"sveaes", 2, 2, nullptr},
+    {"svepmull", 2, 3, nullptr},
+    {"svebitperm", 2, 4, nullptr},
+    {"svesha3", 2, 5, nullptr},
+    {"svesm4", 2, 6, nullptr},
+    {"flagm2", 2, 7, nullptr},
+    {"frint", 2, 8, nullptr},
+    {"svei8mm", 2, 9, nullptr},
+    {"svef32mm", 2, 10, nullptr},
+    {"svef64mm", 2, 11, nullptr},
+    {"svebf16", 2, 12, nullptr},
+    {"i8mm", 2, 13, nullptr},
+    {"bf16", 2, 14, "svebf16"},
+    {"dgh", 2, 15, nullptr},
+    {"rng", 2, 16, nullptr},
+    {"bti", 2, 17, nullptr},
+    {"mte", 2, 18, nullptr},
+    {"ecv", 2, 19, nullptr},
+    {"afp", 2, 20, nullptr},
+    {"rpres", 2, 21, nullptr},
+    {"mte3", 2, 22, nullptr},
+    {"sme", 2, 23, nullptr},
+    {"smei16i64", 2, 24, nullptr},
+    {"smef64f64", 2, 25, nullptr},
+    {"smei8i32", 2, 26, nullptr},
+    {"smef16f32", 2, 27, nullptr},
+    {"smeb16f32", 2, 28, nullptr},
+    {"smef32f32", 2, 29, nullptr},
+    {"smefa64", 2, 30, nullptr},
+    {"wfxt", 2, 31, nullptr},
+    {"ebf16", 2, 32, nullptr},
+    {"sveebf16", 2, 33, nullptr},
+    {"cssc", 2, 34, nullptr},
+    {"rprfm", 2, 35, nullptr},
+    {"sve2p1", 2, 36, nullptr},
+    {"sme2", 2, 37, nullptr},
+    {"sme2p1", 2, 38, nullptr},
+    {"smei16i32", 2, 39, nullptr},
+    {"smebi32i32", 2, 40, nullptr},
+    {"smeb16b16", 2, 41, nullptr},
+    {"smef16f16", 2, 42, nullptr},
+    {"mops", 2, 43, nullptr},
+    {"hbc", 2, 44, nullptr},
+    {"sveb16b16", 2, 45, nullptr},
+    {"lrcpc3", 2, 46, nullptr},
+    {"lse128", 2, 47, nullptr},
+    {"fpmr", 2, 48, nullptr},
+    {"lut", 2, 49, nullptr},
+    {"faminmax", 2, 50, nullptr},
+    {"f8cvt", 2, 51, nullptr},
+    {"f8fma", 2, 52, nullptr},
+    {"f8dp4", 2, 53, nullptr},
+    {"f8dp2", 2, 54, nullptr},
+    {"f8e4m3", 2, 55, nullptr},
+    {"f8e5m2", 2, 56, nullptr},
+    {"smelutv2", 2, 57, nullptr},
+    {"smef8f16", 2, 58, nullptr},
+    {"smef8f32", 2, 59, nullptr},
+    {"smesf8fma", 2, 60, nullptr},
+    {"smesf8dp4", 2, 61, nullptr},
+    {"smesf8dp2", 2, 62, nullptr},
+    {"poe", 2, 63, nullptr},
+};
+
 #if defined(__aarch64__)
-
-// Feature bit values copied from cpuinfo src/arm/linux/api.h
-// (arch/arm64/include/uapi/asm/hwcap.h).
-constexpr uint64_t kFeatureFp = UINT64_C(0x00000001);
-constexpr uint64_t kFeatureAsimd = UINT64_C(0x00000002);
-constexpr uint64_t kFeatureAes = UINT64_C(0x00000008);
-constexpr uint64_t kFeaturePmull = UINT64_C(0x00000010);
-constexpr uint64_t kFeatureSha1 = UINT64_C(0x00000020);
-constexpr uint64_t kFeatureSha2 = UINT64_C(0x00000040);
-constexpr uint64_t kFeatureCrc32 = UINT64_C(0x00000080);
-constexpr uint64_t kFeatureAtomics = UINT64_C(0x00000100);
-constexpr uint64_t kFeatureFphp = UINT64_C(0x00000200);
-constexpr uint64_t kFeatureAsimdhp = UINT64_C(0x00000400);
-constexpr uint64_t kFeatureJscvt = UINT64_C(0x00002000);
-constexpr uint64_t kFeatureFcma = UINT64_C(0x00004000);
-constexpr uint64_t kFeatureSha3 = UINT64_C(0x00020000);
-constexpr uint64_t kFeatureSm3 = UINT64_C(0x00040000);
-constexpr uint64_t kFeatureSm4 = UINT64_C(0x00080000);
-constexpr uint64_t kFeatureAsimddp = UINT64_C(0x00100000);
-constexpr uint64_t kFeatureAsimdfhm = UINT64_C(0x00800000);
-constexpr uint64_t kFeatureSve = UINT64_C(0x00400000);
-
-constexpr uint64_t kFeature2Sve2 = UINT64_C(0x00000002);
-constexpr uint64_t kFeature2SveBf16 = UINT64_C(0x00001000);
-constexpr uint64_t kFeature2I8mm = UINT64_C(0x00002000);
-constexpr uint64_t kFeature2Bf16 = UINT64_C(0x00004000);
-constexpr uint64_t kFeature2Sme = UINT64_C(0x00800000);
-constexpr uint64_t kFeature2Sme2 = UINT64_C(0x0000002000000000);
 
 // Adapted from cpuinfo src/arm/midr.h.
 constexpr uint32_t kMidrImplementerMask = UINT32_C(0xFF000000);
@@ -145,10 +232,11 @@ std::vector<std::string> read_proc_features() {
 }
 
 bool has_feature(const std::vector<std::string>& features, const char* name) {
-  return std::find(features.begin(), features.end(), name) != features.end();
+  return name != nullptr &&
+         std::find(features.begin(), features.end(), name) != features.end();
 }
 
-// Read the MIDR used by cpuinfo's fp16arith fallback heuristic.
+// Read the MIDR used by cpuinfo's fp16arith/RDM fallback heuristic.
 uint32_t read_midr() {
   std::ifstream in("/sys/devices/system/cpu/cpu0/regs/identification/midr_el1");
   std::string text;
@@ -196,6 +284,13 @@ uint32_t read_midr() {
 
 ArmIsaInfo read_isa_info() {
   ArmIsaInfo info;
+  // Initialize every feature to false so non-AArch64 builds still expose a
+  // deterministic unsupported fact set through isa_arm.
+  for (const auto& feature : kHwcapFeatures) {
+    info.flags[feature.name] = false;
+  }
+  info.flags["fp16"] = false;
+
 #if defined(__aarch64__)
   uint64_t hwcap = 0;
   uint64_t hwcap2 = 0;
@@ -203,32 +298,28 @@ ArmIsaInfo read_isa_info() {
 
   const std::vector<std::string> proc_features = read_proc_features();
 
-  info.fp = (hwcap & kFeatureFp) != 0 || has_feature(proc_features, "fp");
-  info.asimd = (hwcap & kFeatureAsimd) != 0 || has_feature(proc_features, "asimd");
-  info.aes = (hwcap & kFeatureAes) != 0 || has_feature(proc_features, "aes");
-  info.pmull = (hwcap & kFeaturePmull) != 0 || has_feature(proc_features, "pmull");
-  info.sha1 = (hwcap & kFeatureSha1) != 0 || has_feature(proc_features, "sha1");
-  info.sha2 = (hwcap & kFeatureSha2) != 0 || has_feature(proc_features, "sha2");
-  info.crc32 = (hwcap & kFeatureCrc32) != 0 || has_feature(proc_features, "crc32");
-  info.atomics = (hwcap & kFeatureAtomics) != 0 || has_feature(proc_features, "atomics");
-  info.fhm = (hwcap & kFeatureAsimdfhm) != 0 || has_feature(proc_features, "asimdfhm");
-  info.jscvt = (hwcap & kFeatureJscvt) != 0 || has_feature(proc_features, "jscvt");
-  info.fcma = (hwcap & kFeatureFcma) != 0 || has_feature(proc_features, "fcma");
-  info.sha3 = (hwcap & kFeatureSha3) != 0 || has_feature(proc_features, "sha3");
-  info.sm3 = (hwcap & kFeatureSm3) != 0 || has_feature(proc_features, "sm3");
-  info.sm4 = (hwcap & kFeatureSm4) != 0 || has_feature(proc_features, "sm4");
-  info.asimddp = (hwcap & kFeatureAsimddp) != 0 || has_feature(proc_features, "asimddp");
-  info.sve = (hwcap & kFeatureSve) != 0 || has_feature(proc_features, "sve");
+  for (const auto& feature : kHwcapFeatures) {
+    const uint64_t mask = UINT64_C(1) << feature.bit;
+    bool enabled = false;
+    if (feature.set == 1) {
+      enabled = (hwcap & mask) != 0;
+    } else {
+      enabled = (hwcap2 & mask) != 0;
+    }
+    if (!enabled) {
+      enabled = has_feature(proc_features, feature.name) ||
+                has_feature(proc_features, feature.proc_alias);
+    }
+    info.flags[feature.name] = enabled;
+  }
 
   // Adapted from cpuinfo src/arm/linux/aarch64-isa.c.
   const uint32_t midr = read_midr();
-  const uint64_t fp16arith_mask = kFeatureFphp | kFeatureAsimdhp;
-  if ((hwcap & fp16arith_mask) == fp16arith_mask ||
-      (has_feature(proc_features, "fphp") && has_feature(proc_features, "asimdhp"))) {
-    info.fp16 = true;
-  } else if (midr != 0) {
-    // cpuinfo whitelist of cores known to support FP16 arithmetic even when
-    // old kernels omit one/both HWCAP bits.
+  bool fp16 = info.flags["fphp"] && info.flags["asimdhp"];
+  bool rdm = info.flags["rdm"];
+  if (midr != 0) {
+    // cpuinfo whitelist of cores known to support FP16 arithmetic and RDM
+    // even when old kernels omit one/both HWCAP bits.
     switch (midr & kMidrCoreMask) {
       case UINT32_C(0x4100D050):  // Cortex-A55
       case UINT32_C(0x4100D060):  // Cortex-A65
@@ -249,20 +340,15 @@ ArmIsaInfo read_isa_info() {
       case UINT32_C(0x51008050):  // Kryo 485 Silver (Cortex-A55)
       case UINT32_C(0x53000030):  // Exynos M4
       case UINT32_C(0x53000040):  // Exynos M5
-        info.fp16 = true;
+        fp16 = true;
+        rdm = true;
         break;
       default:
         break;
     }
   }
-
-  info.sve2 = (hwcap2 & kFeature2Sve2) != 0 || has_feature(proc_features, "sve2");
-  // cpuinfo enables BF16 when either BF16 or SVEBF16 is advertised.
-  info.bf16 = (hwcap2 & (kFeature2Bf16 | kFeature2SveBf16)) != 0 ||
-              has_feature(proc_features, "bf16") || has_feature(proc_features, "svebf16");
-  info.i8mm = (hwcap2 & kFeature2I8mm) != 0 || has_feature(proc_features, "i8mm");
-  info.sme = (hwcap2 & kFeature2Sme) != 0 || has_feature(proc_features, "sme");
-  info.sme2 = (hwcap2 & kFeature2Sme2) != 0 || has_feature(proc_features, "sme2");
+  info.flags["fp16"] = fp16;
+  info.flags["rdm"] = rdm;
 
   // SVE vector length handling adapted from cpuinfo
   // src/arm/linux/aarch64-isa.c.
@@ -278,9 +364,11 @@ ArmIsaInfo read_isa_info() {
   if (sme_result >= 0) {
     sme_length = static_cast<int>(sme_result) & PR_SME_VL_LEN_MASK;
   }
-  if (!info.sme || sme_length == 0) {
-    info.sme = false;
-    info.sme2 = false;
+  if (!info.flags["sme"] || sme_length == 0) {
+    info.flags["sme"] = false;
+    info.flags["sme2"] = false;
+  } else {
+    info.sme_vl_bytes = sme_length;
   }
 #endif
   return info;

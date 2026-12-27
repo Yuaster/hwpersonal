@@ -20,10 +20,22 @@ set(HWPERSONAL_SOURCES
     src/utils/json_helpers.cpp
     src/utils/cache_helpers.cpp
     src/utils/traits_helpers.cpp
+    src/utils/file_io.cpp
     src/app/fact_dispatch_bus.cpp
+    src/app/runtime_fact_dispatch_bus.cpp
+    src/app/topology_dispatch_bus.cpp
     src/app/traits_dispatch_bus.cpp
+    src/app/runtime_traits_dispatch_bus.cpp
+    src/app/complete_traits_dispatch_bus.cpp
+    src/topology/topology_builder.cpp
     src/cli/cli.cpp
     src/platform/linux/sysfs.cpp
+    src/platform/linux/affinity.cpp
+    src/platform/linux/numa.cpp
+    src/platform/linux/runtime.cpp
+    src/platform/linux/runtime_cpu.cpp
+    src/platform/linux/runtime_stats.cpp
+    src/platform/linux/runtime_devices.cpp
     src/platform/x86/cpuid.cpp
     src/platform/x86/cpuid_cache.cpp
     src/platform/x86/cpuid_topology.cpp
@@ -37,7 +49,25 @@ set(HWPERSONAL_SOURCES
     src/collectors/smt/smt.cpp
     src/collectors/core_type/core_type.cpp
     src/collectors/cpu_frequency/cpu_frequency.cpp
+    src/collectors/cpu_frequency/runtime_frequency.cpp
+    src/collectors/cpu_mapping/runtime_isolation.cpp
+    src/collectors/cpu_mapping/runtime_virtualization.cpp
+    src/collectors/cpu_cores/runtime_quota.cpp
+    src/collectors/cpu_cores/runtime_utilization.cpp
+    src/collectors/cpu_cores/runtime_schedstat.cpp
+    src/collectors/cpu_cores/runtime_stat.cpp
+    src/collectors/cpu_cores/runtime_interrupts.cpp
+    src/collectors/cpu_cores/runtime_softirqs.cpp
+    src/collectors/cpu_cores/runtime_softnet.cpp
+    src/collectors/cpu_thermal/runtime_thermal.cpp
+    src/collectors/cpu_power/runtime_rapl.cpp
+    src/collectors/cache_l3/runtime_resctrl.cpp
+    src/collectors/cpu_microarch/runtime_vulnerabilities.cpp
+    src/collectors/cpu_microarch/runtime_cpu_info.cpp
     src/collectors/numa/numa.cpp
+    src/collectors/numa/runtime_numa.cpp
+    src/collectors/cpu_microarch/runtime_capability.cpp
+    src/collectors/cpu_performance/runtime_benchmark.cpp
     src/collectors/cache_l1/cache_l1.cpp
     src/collectors/cache_l1i/cache_l1i.cpp
     src/collectors/cache_l2/cache_l2.cpp
@@ -61,6 +91,26 @@ set(HWPERSONAL_SOURCES
     src/traits/cache_other/cache_other.cpp
     src/traits/isa_x86/isa_x86.cpp
     src/traits/isa_arm/isa_arm.cpp
+    src/traits/cpu_mapping/runtime_virtualization.cpp
+    src/traits/cpu_mapping/runtime_isolation.cpp
+    src/traits/cpu_cores/runtime_quota.cpp
+    src/traits/cpu_cores/runtime_utilization.cpp
+    src/traits/cpu_cores/runtime_schedstat.cpp
+    src/traits/cpu_cores/runtime_stat.cpp
+    src/traits/cpu_cores/runtime_interrupts.cpp
+    src/traits/cpu_cores/runtime_softirqs.cpp
+    src/traits/cpu_cores/runtime_softnet.cpp
+    src/traits/cpu_frequency/runtime_frequency.cpp
+    src/traits/cpu_thermal/runtime_thermal.cpp
+    src/traits/cpu_power/runtime_rapl.cpp
+    src/traits/cache_l3/runtime_resctrl.cpp
+    src/traits/cpu_microarch/runtime_vulnerabilities.cpp
+    src/traits/cpu_microarch/runtime_cpu_info.cpp
+    src/traits/cpu_microarch/runtime_capability.cpp
+    src/traits/cpu_performance/runtime_benchmark.cpp
+    src/traits/numa/runtime_numa.cpp
+    src/traits/cpu_capability/cpu_capability.cpp
+    src/traits/combined_cpu/combined_cpu.cpp
 )
 
 add_library(hwpersonal_core STATIC ${HWPERSONAL_SOURCES})
@@ -148,12 +198,48 @@ set_tests_properties(traits PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
+add_executable(hwpersonal_runtime_dispatch_bus_test
+    tests/unit/runtime_dispatch_bus_test.cpp
+)
+target_link_libraries(hwpersonal_runtime_dispatch_bus_test PRIVATE hwpersonal_core)
+add_test(NAME runtime_dispatch_bus COMMAND hwpersonal_runtime_dispatch_bus_test)
+set_tests_properties(runtime_dispatch_bus PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_executable(hwpersonal_topology_dispatch_bus_test
+    tests/unit/topology_dispatch_bus_test.cpp
+)
+target_link_libraries(hwpersonal_topology_dispatch_bus_test PRIVATE hwpersonal_core)
+add_test(NAME topology_dispatch_bus COMMAND hwpersonal_topology_dispatch_bus_test)
+set_tests_properties(topology_dispatch_bus PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
 add_executable(hwpersonal_traits_dispatch_test
     tests/unit/traits_dispatch_test.cpp
 )
 target_link_libraries(hwpersonal_traits_dispatch_test PRIVATE hwpersonal_core)
 add_test(NAME traits_dispatch COMMAND hwpersonal_traits_dispatch_test)
 set_tests_properties(traits_dispatch PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_executable(hwpersonal_runtime_traits_dispatch_test
+    tests/unit/runtime_traits_dispatch_test.cpp
+)
+target_link_libraries(hwpersonal_runtime_traits_dispatch_test PRIVATE hwpersonal_core)
+add_test(NAME runtime_traits_dispatch COMMAND hwpersonal_runtime_traits_dispatch_test)
+set_tests_properties(runtime_traits_dispatch PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_executable(hwpersonal_complete_traits_dispatch_test
+    tests/unit/complete_traits_dispatch_test.cpp
+)
+target_link_libraries(hwpersonal_complete_traits_dispatch_test PRIVATE hwpersonal_core)
+add_test(NAME complete_traits_dispatch COMMAND hwpersonal_complete_traits_dispatch_test)
+set_tests_properties(complete_traits_dispatch PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )
 
@@ -173,5 +259,52 @@ add_test(
     COMMAND hwpersonal --config "${CMAKE_CURRENT_SOURCE_DIR}/config/collectors.json"
 )
 set_tests_properties("collector_all" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME "runtime_request"
+    COMMAND hwpersonal runtime --config "${CMAKE_CURRENT_SOURCE_DIR}/config/metrics.json"
+                                --mode request --sample-window-ms 0
+)
+set_tests_properties("runtime_request" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME "runtime_timed"
+    COMMAND hwpersonal runtime --config "${CMAKE_CURRENT_SOURCE_DIR}/config/metrics.json"
+                                --mode timed --interval-ms 5 --count 2 --sample-window-ms 0
+)
+set_tests_properties("runtime_timed" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME "runtime_traits"
+    COMMAND hwpersonal runtime-traits
+                --config "${CMAKE_CURRENT_SOURCE_DIR}/config/metrics.json"
+                --sample-window-ms 0
+)
+set_tests_properties("runtime_traits" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME "complete_traits"
+    COMMAND hwpersonal complete-traits
+                --config "${CMAKE_CURRENT_SOURCE_DIR}/config/collectors.json"
+                --metrics-config "${CMAKE_CURRENT_SOURCE_DIR}/config/metrics.json"
+                --sample-window-ms 0
+)
+set_tests_properties("complete_traits" PROPERTIES
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+)
+
+add_test(
+    NAME "topology"
+    COMMAND hwpersonal topology --config "${CMAKE_CURRENT_SOURCE_DIR}/config/collectors.json"
+)
+set_tests_properties("topology" PROPERTIES
     WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
 )

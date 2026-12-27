@@ -1,0 +1,69 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hwpersonal runtime CPU facts output",
+  "oneOf": [
+    {
+      "allOf": [
+        { "$ref": "#/$defs/snapshot" },
+        { "type": "object", "properties": { "mode": { "const": "request" } } }
+      ]
+    },
+    { "$ref": "#/$defs/timedResult" }
+  ],
+  "$defs": {
+    "snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "mode", "sample_window_ms", "observed_at", "facts"],
+      "properties": {
+        "version": { "type": "string" },
+        "mode": { "type": "string", "enum": ["request", "timed"] },
+        "sample_window_ms": { "type": "integer", "minimum": 0 },
+        "observed_at": { "type": "string" },
+        "facts": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["value", "unit", "status", "scope", "source", "observed_at"],
+              "properties": {
+                "value": {},
+                "unit": { "type": "string" },
+                "status": {
+                  "type": "string",
+                  "enum": ["ok", "n/a", "unsupported", "permission_denied", "error"]
+                },
+                "scope": { "type": "string" },
+                "source": { "type": "string" },
+                "observed_at": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "timedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "mode", "interval_ms", "sample_window_ms", "sample_count", "samples"],
+      "properties": {
+        "version": { "type": "string" },
+        "mode": { "const": "timed" },
+        "interval_ms": { "type": "integer", "minimum": 1 },
+        "sample_window_ms": { "type": "integer", "minimum": 0 },
+        "sample_count": { "type": "integer", "minimum": 0 },
+        "samples": {
+          "type": "array",
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/snapshot" },
+              { "type": "object", "properties": { "mode": { "const": "timed" } } }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

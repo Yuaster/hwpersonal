@@ -98,6 +98,10 @@ void append_cache_facts(FactList& facts,
       ok ? cache_field_values(instances, &platform::linux::CacheInstance::sets)
          : JsonValue(nullptr),
       "count");
+  add("line_bytes",
+      ok ? cache_field_values(instances, &platform::linux::CacheInstance::line_bytes)
+         : JsonValue(nullptr),
+      "bytes");
   add("shared_cpu_list", ok ? shared_cpu_lists(instances) : JsonValue(nullptr), "table");
   add("cache_id", ok ? ids_for(instances) : JsonValue(nullptr), "id");
   add("inclusive", ok ? inclusive_for(instances) : JsonValue(nullptr), "bool");
