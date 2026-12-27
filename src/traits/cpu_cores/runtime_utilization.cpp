@@ -22,8 +22,6 @@ void append_cpu_utilization_runtime(const FactLayer& facts, JsonValue& out) {
   add_summary("per_cpu_user_percent", "per_cpu_user_percent", false);
   add_summary("per_cpu_system_percent", "per_cpu_system_percent", false);
   add_summary("per_cpu_idle_percent", "per_cpu_idle_percent", false);
-  add_summary("core_throttles_total", "core_throttles_total", true);
-  add_summary("package_throttles_total", "package_throttles_total", true);
 
   if (const auto* online =
           trait_fact_value(facts, "cpu_utilization_runtime.cpu_online");

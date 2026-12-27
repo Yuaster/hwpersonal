@@ -67,15 +67,6 @@
       "inclusive": true,
       "line_bytes": true
     },
-    "cache_l1i": {
-      "size_bytes": true,
-      "ways": true,
-      "sets": true,
-      "shared_cpu_list": true,
-      "cache_id": true,
-      "inclusive": true,
-      "line_bytes": true
-    },
     "cache_l2": {
       "size_bytes": true,
       "ways": true,

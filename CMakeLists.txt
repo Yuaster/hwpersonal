@@ -34,7 +34,6 @@ set(HWPERSONAL_SOURCES
     src/platform/linux/numa.cpp
     src/platform/linux/runtime.cpp
     src/platform/linux/runtime_cpu.cpp
-    src/platform/linux/runtime_stats.cpp
     src/platform/linux/runtime_devices.cpp
     src/platform/x86/cpuid.cpp
     src/platform/x86/cpuid_cache.cpp
@@ -49,27 +48,16 @@ set(HWPERSONAL_SOURCES
     src/collectors/smt/smt.cpp
     src/collectors/core_type/core_type.cpp
     src/collectors/cpu_frequency/cpu_frequency.cpp
-    src/collectors/cpu_frequency/runtime_frequency.cpp
     src/collectors/cpu_mapping/runtime_isolation.cpp
     src/collectors/cpu_mapping/runtime_virtualization.cpp
     src/collectors/cpu_cores/runtime_quota.cpp
     src/collectors/cpu_cores/runtime_utilization.cpp
-    src/collectors/cpu_cores/runtime_schedstat.cpp
-    src/collectors/cpu_cores/runtime_stat.cpp
-    src/collectors/cpu_cores/runtime_interrupts.cpp
-    src/collectors/cpu_cores/runtime_softirqs.cpp
-    src/collectors/cpu_cores/runtime_softnet.cpp
-    src/collectors/cpu_thermal/runtime_thermal.cpp
-    src/collectors/cpu_power/runtime_rapl.cpp
     src/collectors/cache_l3/runtime_resctrl.cpp
-    src/collectors/cpu_microarch/runtime_vulnerabilities.cpp
-    src/collectors/cpu_microarch/runtime_cpu_info.cpp
     src/collectors/numa/numa.cpp
     src/collectors/numa/runtime_numa.cpp
     src/collectors/cpu_microarch/runtime_capability.cpp
     src/collectors/cpu_performance/runtime_benchmark.cpp
     src/collectors/cache_l1/cache_l1.cpp
-    src/collectors/cache_l1i/cache_l1i.cpp
     src/collectors/cache_l2/cache_l2.cpp
     src/collectors/cache_l3/cache_l3.cpp
     src/collectors/cache_other/cache_other.cpp
@@ -85,7 +73,6 @@ set(HWPERSONAL_SOURCES
     src/traits/cpu_frequency/cpu_frequency.cpp
     src/traits/numa/numa.cpp
     src/traits/cache_l1/cache_l1.cpp
-    src/traits/cache_l1i/cache_l1i.cpp
     src/traits/cache_l2/cache_l2.cpp
     src/traits/cache_l3/cache_l3.cpp
     src/traits/cache_other/cache_other.cpp
@@ -95,17 +82,7 @@ set(HWPERSONAL_SOURCES
     src/traits/cpu_mapping/runtime_isolation.cpp
     src/traits/cpu_cores/runtime_quota.cpp
     src/traits/cpu_cores/runtime_utilization.cpp
-    src/traits/cpu_cores/runtime_schedstat.cpp
-    src/traits/cpu_cores/runtime_stat.cpp
-    src/traits/cpu_cores/runtime_interrupts.cpp
-    src/traits/cpu_cores/runtime_softirqs.cpp
-    src/traits/cpu_cores/runtime_softnet.cpp
-    src/traits/cpu_frequency/runtime_frequency.cpp
-    src/traits/cpu_thermal/runtime_thermal.cpp
-    src/traits/cpu_power/runtime_rapl.cpp
     src/traits/cache_l3/runtime_resctrl.cpp
-    src/traits/cpu_microarch/runtime_vulnerabilities.cpp
-    src/traits/cpu_microarch/runtime_cpu_info.cpp
     src/traits/cpu_microarch/runtime_capability.cpp
     src/traits/cpu_performance/runtime_benchmark.cpp
     src/traits/numa/runtime_numa.cpp
@@ -142,7 +119,6 @@ set(HWPERSONAL_TEST_COLLECTORS
     cpu_frequency
     numa
     cache_l1
-    cache_l1i
     cache_l2
     cache_l3
     cache_other

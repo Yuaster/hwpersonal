@@ -106,23 +106,6 @@ void append_combined_cpu(const JsonValue& static_traits,
     combined["smt_consistent"] = (*static_smt_active == *runtime_smt_active);
   }
 
-  const auto* runtime_frequency =
-      find_object(&runtime_traits, "cpu_frequency_runtime");
-  const auto* current_frequency =
-      find_object(runtime_frequency, "current_frequency_khz");
-  copy_number(current_frequency, "avg", combined,
-              "runtime_current_frequency_khz_avg");
-  copy_number(current_frequency, "min", combined,
-              "runtime_current_frequency_khz_min");
-  copy_number(current_frequency, "max", combined,
-              "runtime_current_frequency_khz_max");
-  const auto* frequency_hz = find_object(runtime_frequency, "frequency_hz");
-  copy_number(frequency_hz, "avg", combined, "runtime_frequency_hz_avg");
-  const auto* scaling_frequency_hz =
-      find_object(runtime_frequency, "scaling_frequency_hz");
-  copy_number(scaling_frequency_hz, "avg", combined,
-              "runtime_scaling_frequency_hz_avg");
-
   const auto* quota = find_object(&runtime_traits, "cpu_quota_runtime");
   copy_number(quota, "cpu_quota_cores", combined, "runtime_cpu_quota_cores");
   copy_number(quota, "throttle_ratio", combined, "runtime_throttle_ratio");
@@ -137,21 +120,6 @@ void append_combined_cpu(const JsonValue& static_traits,
   if (static_logical_cpus && runtime_observed_cpus) {
     combined["cpu_count_consistent"] =
         (*static_logical_cpus == *runtime_observed_cpus);
-  }
-
-  const auto static_max_frequency =
-      number_field(static_frequency, "max_frequency_khz_max");
-  const auto current_frequency_avg = number_field(current_frequency, "avg");
-  if (static_max_frequency && *static_max_frequency > 0.0 && current_frequency_avg) {
-    combined["current_to_static_max_frequency_ratio"] =
-        *current_frequency_avg / *static_max_frequency;
-  }
-  const auto static_base_frequency_mhz =
-      number_field(static_frequency, "base_frequency_mhz_max");
-  if (static_base_frequency_mhz && *static_base_frequency_mhz > 0.0 &&
-      current_frequency_avg) {
-    combined["current_to_static_base_frequency_ratio"] =
-        *current_frequency_avg / (*static_base_frequency_mhz * 1000.0);
   }
 
   const auto static_l3_bytes = number_field(static_l3, "total_size_bytes");

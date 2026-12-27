@@ -13,7 +13,7 @@
  * limitations under the License.
  *
  * Runtime CPU utilization, load/runqueue and current-process CPU time facts.
- * CPU seconds/guest, online and thermal-throttle metrics are adapted from
+ * CPU seconds/guest and online metrics are adapted from
  * prometheus/node_exporter collector/cpu_linux.go (Apache-2.0; see
  * docs/licenses/node-exporter-LICENSE).
  * Utilization/steal deltas use the shared /proc/stat two-sample cache;
@@ -219,53 +219,6 @@ FactList CpuUtilizationRuntimeCollector::run(
     } else {
       add_fact(facts, collector, "cpu_online", nullptr, "table",
                FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/cpu*/online");
-    }
-  }
-
-  if (config.enabled(collector, "core_throttles_total") ||
-      config.enabled(collector, "package_throttles_total")) {
-    JsonValue core_throttles = JsonValue::object();
-    JsonValue package_throttles = JsonValue::object();
-    for (const auto& entry : platform::linux::list_directory("/sys/devices/system/cpu")) {
-      if (entry.rfind("cpu", 0) != 0 || entry.size() <= 3) continue;
-      char* end = nullptr;
-      (void)std::strtoul(entry.c_str() + 3, &end, 10);
-      if (end == entry.c_str() + 3 || *end != '\0') continue;
-      const std::string base = "/sys/devices/system/cpu/" + entry + "/";
-      const auto package =
-          platform::linux::read_integer_file(base + "topology/physical_package_id");
-      const auto core = platform::linux::read_integer_file(base + "topology/core_id");
-      if (!package || !core) continue;
-      const std::string package_key = std::to_string(*package);
-      if (const auto count = platform::linux::read_integer_file(
-              base + "thermal_throttle/core_throttle_count")) {
-        core_throttles[package_key + ":" + std::to_string(*core)] = *count;
-      }
-      if (package_throttles.find(package_key) == package_throttles.end()) {
-        if (const auto count = platform::linux::read_integer_file(
-                base + "thermal_throttle/package_throttle_count")) {
-          package_throttles[package_key] = *count;
-        }
-      }
-    }
-    if (config.enabled(collector, "core_throttles_total")) {
-      if (!core_throttles.empty()) {
-        add_fact(facts, collector, "core_throttles_total", std::move(core_throttles),
-                 "count", FactStatus::Ok, "sysfs:thermal_throttle/core_throttle_count");
-      } else {
-        add_fact(facts, collector, "core_throttles_total", nullptr, "count",
-                 FactStatus::NotAvailable, "sysfs:thermal_throttle/core_throttle_count");
-      }
-    }
-    if (config.enabled(collector, "package_throttles_total")) {
-      if (!package_throttles.empty()) {
-        add_fact(facts, collector, "package_throttles_total", std::move(package_throttles),
-                 "count", FactStatus::Ok, "sysfs:thermal_throttle/package_throttle_count");
-      } else {
-        add_fact(facts, collector, "package_throttles_total", nullptr, "count",
-                 FactStatus::NotAvailable,
-                 "sysfs:thermal_throttle/package_throttle_count");
-      }
     }
   }
 

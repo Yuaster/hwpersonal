@@ -30,7 +30,7 @@ int main() {
       !traits.data["cache_l3"].contains("total_size_bytes")) {
     return 4;
   }
-  if (!traits.data.contains("cache_l1i") || !traits.data.contains("numa") ||
+  if (!traits.data.contains("cache_l1") || !traits.data.contains("numa") ||
       !traits.data.contains("cpu_capability") ||
       !traits.data["cpu_capability"].contains("data_types") ||
       !traits.data["cpu_capability"].contains("theoretical_peak") ||

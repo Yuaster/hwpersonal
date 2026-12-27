@@ -43,27 +43,7 @@
       "scheduler_policy": true,
       "scheduler_priority": true,
       "nice": true,
-      "smt_active": true,
-      "irq_affinity": true,
-      "default_irq_affinity": true
-    },
-    "cpu_frequency_runtime": {
-      "per_cpu_current_frequency_khz": true,
-      "current_to_max_frequency_ratio": true,
-      "cpufreq_governor": true,
-      "cpufreq_epp": true,
-      "cpufreq_pstate_driver": true,
-      "cpufreq_min_frequency_khz": true,
-      "cpufreq_max_frequency_khz": true,
-      "frequency_hertz": true,
-      "frequency_avg_hertz": true,
-      "frequency_min_hertz": true,
-      "frequency_max_hertz": true,
-      "scaling_frequency_hertz": true,
-      "scaling_frequency_min_hertz": true,
-      "scaling_frequency_max_hertz": true,
-      "scaling_governor": true,
-      "cpuinfo_frequency_hertz": true
+      "smt_active": true
     },
     "cpu_utilization_runtime": {
       "sample_window_ms": true,
@@ -81,58 +61,11 @@
       "process_stime_ticks": true,
       "cpu_seconds_total": true,
       "cpu_guest_seconds_total": true,
-      "cpu_online": true,
-      "core_throttles_total": true,
-      "package_throttles_total": true
-    },
-    "cpu_schedstat_runtime": {
-      "running_seconds_total": true,
-      "waiting_seconds_total": true,
-      "timeslices_total": true
-    },
-    "cpu_stat_runtime": {
-      "intr_total": true,
-      "context_switches_total": true,
-      "forks_total": true,
-      "boot_time_seconds": true,
-      "procs_running": true,
-      "procs_blocked": true,
-      "softirqs_total": true
-    },
-    "cpu_interrupts_runtime": {
-      "interrupts_total": true
-    },
-    "cpu_softirqs_runtime": {
-      "softirqs_functions_total": true
-    },
-    "cpu_softnet_runtime": {
-      "processed_total": true,
-      "dropped_total": true,
-      "times_squeezed_total": true,
-      "cpu_collision_total": true,
-      "received_rps_total": true,
-      "flow_limit_count_total": true,
-      "backlog_len": true
-    },
-    "cpu_thermal_runtime": {
-      "thermal_zone_temp_celsius": true,
-      "cooling_device_cur_state": true,
-      "cooling_device_max_state": true
-    },
-    "cpu_rapl_runtime": {
-      "rapl_joules_total": true
+      "cpu_online": true
     },
     "cpu_resctrl_runtime": {
       "resctrl_memory_bandwidth_bytes_total": true,
       "resctrl_llc_occupancy_bytes": true
-    },
-    "cpu_vulnerabilities_runtime": {
-      "cpu_vulnerabilities_info": true
-    },
-    "cpu_info_runtime": {
-      "cpu_info": true,
-      "cpu_flags": true,
-      "cpu_bugs": true
     },
     "cpu_capability_runtime": {
       "xcr0_mask": true,

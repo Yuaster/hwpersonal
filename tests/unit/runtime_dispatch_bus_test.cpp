@@ -19,25 +19,15 @@ int main() {
   if (!result.errors.empty() || !result.validation_errors.empty()) {
     return 2;
   }
-  if (result.scheduled_collectors.size() != 18) {
+  if (result.scheduled_collectors.size() != 8) {
     return 3;
   }
   const char* required[] = {
       "cpu_virtualization_runtime.allowed_cpu_mask",
       "cpu_quota_runtime.cpu_max",
       "cpu_isolation_runtime.scheduler_policy",
-      "cpu_frequency_runtime.per_cpu_current_frequency_khz",
       "cpu_utilization_runtime.sample_window_ms",
-      "cpu_schedstat_runtime.running_seconds_total",
-      "cpu_stat_runtime.context_switches_total",
-      "cpu_interrupts_runtime.interrupts_total",
-      "cpu_softirqs_runtime.softirqs_functions_total",
-      "cpu_softnet_runtime.processed_total",
-      "cpu_thermal_runtime.thermal_zone_temp_celsius",
-      "cpu_rapl_runtime.rapl_joules_total",
       "cpu_resctrl_runtime.resctrl_llc_occupancy_bytes",
-      "cpu_vulnerabilities_runtime.cpu_vulnerabilities_info",
-      "cpu_info_runtime.cpu_info",
       "cpu_capability_runtime.xcr0_mask",
       "cpu_performance_runtime.sustained_gflops_fp64",
       "numa_runtime.numa_policy_mode",

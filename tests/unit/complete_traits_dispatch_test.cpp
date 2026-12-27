@@ -73,8 +73,8 @@ int main() {
   }
   const char* required_runtime[] = {
       "cpu_virtualization_runtime", "cpu_utilization_runtime",
-      "cpu_stat_runtime", "cpu_info_runtime", "cpu_capability_runtime",
-      "cpu_performance_runtime", "numa_runtime",
+      "cpu_capability_runtime", "cpu_performance_runtime",
+      "numa_runtime",
   };
   for (const char* key : required_runtime) {
     if (!result.traits.data.contains(key)) {

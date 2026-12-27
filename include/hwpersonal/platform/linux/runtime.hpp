@@ -1,9 +1,9 @@
 #pragma once
 
-// Linux dynamic CPU readers; scheduler/stat/softirq/softnet/interrupt/thermal/
-// RAPL/resctrl/cpufreq/cpuinfo/vulnerability interfaces are adapted from
-// prometheus/node_exporter (Copyright The Prometheus Authors; Apache-2.0;
-// see docs/licenses/node-exporter-LICENSE and docs/sources.md).
+// Linux dynamic CPU readers; scheduler/stat/resctrl/cpuinfo/vulnerability
+// interfaces are adapted from prometheus/node_exporter (Copyright The
+// Prometheus Authors; Apache-2.0; see docs/licenses/node-exporter-LICENSE and
+// docs/sources.md).
 
 #include <array>
 #include <map>
@@ -109,74 +109,6 @@ struct SchedulerInfo {
 
 std::optional<SchedulerInfo> read_self_scheduler_info();
 
-struct IrqAffinityInfo {
-  std::map<std::string, std::vector<int>> per_irq;
-  std::optional<std::vector<int>> default_affinity;
-};
-
-std::optional<IrqAffinityInfo> read_irq_affinities();
-
-struct SchedstatCpu {
-  long long running_nanoseconds = 0;
-  long long waiting_nanoseconds = 0;
-  long long timeslices = 0;
-};
-
-std::optional<std::map<int, SchedstatCpu>> read_schedstat();
-
-struct SoftirqInfo {
-  std::map<int, std::map<std::string, long long>> per_cpu;
-};
-
-std::optional<SoftirqInfo> read_softirqs();
-
-struct SoftnetStat {
-  int cpu = -1;
-  unsigned long long processed = 0;
-  unsigned long long dropped = 0;
-  unsigned long long time_squeezed = 0;
-  unsigned long long cpu_collision = 0;
-  unsigned long long received_rps = 0;
-  unsigned long long flow_limit_count = 0;
-  unsigned long long backlog_len = 0;
-};
-
-std::optional<std::map<int, SoftnetStat>> read_softnet_stat();
-
-struct InterruptInfo {
-  std::string name;
-  std::string info;
-  std::string devices;
-  std::map<int, long long> per_cpu;
-};
-
-std::optional<std::map<std::string, InterruptInfo>> read_interrupts();
-
-struct ThermalZoneInfo {
-  std::string name;
-  std::string type;
-  double temp_celsius = 0.0;
-};
-
-struct CoolingDeviceInfo {
-  std::string name;
-  std::string type;
-  long long cur_state = 0;
-  long long max_state = 0;
-};
-
-std::optional<std::vector<ThermalZoneInfo>> read_thermal_zones();
-std::optional<std::vector<CoolingDeviceInfo>> read_cooling_devices();
-
-struct RaplZoneInfo {
-  int index = -1;
-  std::string path;
-  std::string name;
-  double joules = 0.0;
-};
-
-std::optional<std::vector<RaplZoneInfo>> read_rapl_zones();
-
 struct ResctrlDomainInfo {
   std::string id;
   std::optional<long long> mbm_total_bytes;
@@ -185,30 +117,6 @@ struct ResctrlDomainInfo {
 };
 
 std::optional<std::vector<ResctrlDomainInfo>> read_resctrl_l3_domains();
-
-struct CpufreqCpuInfo {
-  std::optional<long long> cpuinfo_cur_freq;
-  std::optional<long long> cpuinfo_avg_freq;
-  std::optional<long long> cpuinfo_min_freq;
-  std::optional<long long> cpuinfo_max_freq;
-  std::optional<long long> scaling_cur_freq;
-  std::optional<long long> scaling_min_freq;
-  std::optional<long long> scaling_max_freq;
-  std::string available_governors;
-  std::string driver;
-  std::string governor;
-  std::string epp;
-};
-
-std::optional<std::map<int, CpufreqCpuInfo>> read_cpufreq_cpu_info();
-
-struct CpuVulnerabilityInfo {
-  std::string codename;
-  std::string state;
-  std::string mitigation;
-};
-
-std::optional<std::vector<CpuVulnerabilityInfo>> read_cpu_vulnerabilities();
 
 struct ProcCpuInfoEntry {
   int cpu = -1;

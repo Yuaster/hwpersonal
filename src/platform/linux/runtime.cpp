@@ -425,35 +425,6 @@ std::optional<SchedulerInfo> read_self_scheduler_info() {
   return info;
 }
 
-std::optional<IrqAffinityInfo> read_irq_affinities() {
-  if (!path_exists("/proc/irq")) {
-    return std::nullopt;
-  }
-  IrqAffinityInfo info;
-  for (const auto& entry : list_directory("/proc/irq")) {
-    char* end = nullptr;
-    const unsigned long irq = std::strtoul(entry.c_str(), &end, 10);
-    if (end == entry.c_str() || *end != '\0') {
-      continue;
-    }
-    const std::string path = "/proc/irq/" + entry + "/smp_affinity_list";
-    if (!path_exists(path)) {
-      continue;
-    }
-    info.per_irq[std::to_string(irq)] = read_path_as_cpulist(path);
-  }
-  if (path_exists("/proc/irq/default_smp_affinity")) {
-    info.default_affinity = read_path_as_cpumask("/proc/irq/default_smp_affinity");
-  }
-  if (info.per_irq.empty() && !info.default_affinity) {
-    return std::nullopt;
-  }
-  return info;
-}
-
-
-
-
 
 
 

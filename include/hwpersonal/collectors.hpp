@@ -79,12 +79,6 @@ class CacheL1Collector final : public CollectorBase {
   FactList run(const CollectionConfig& config) const override;
 };
 
-class CacheL1iCollector final : public CollectorBase {
- public:
-  CacheL1iCollector();
-  FactList run(const CollectionConfig& config) const override;
-};
-
 class CacheL2Collector final : public CollectorBase {
  public:
   CacheL2Collector();

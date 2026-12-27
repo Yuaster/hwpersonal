@@ -13,10 +13,10 @@
  * limitations under the License.
  *
  * Runtime scheduling/isolation CPU facts: cgroup cpuset, isolated/nohz_full
- * lists, current process scheduler policy/priority/nice, SMT state and IRQ
- * affinity masks from Linux procfs/sysfs and sched_* system calls. cpu_isolated
- * is adapted from prometheus/node_exporter collector/cpu_linux.go (Apache-2.0;
- * see docs/licenses/node-exporter-LICENSE).
+ * lists, current process scheduler policy/priority/nice and SMT state from
+ * Linux procfs/sysfs and sched_* system calls. cpu_isolated is adapted from
+ * prometheus/node_exporter collector/cpu_linux.go (Apache-2.0; see
+ * docs/licenses/node-exporter-LICENSE).
  */
 
 #include "hwpersonal/runtime_collectors.hpp"
@@ -142,31 +142,6 @@ FactList CpuIsolationRuntimeCollector::run(
     } else {
       add_fact(facts, collector, "smt_active", nullptr, "bool",
                FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/smt/active");
-    }
-  }
-
-  const auto irq = platform::linux::read_irq_affinities();
-  if (config.enabled(collector, "irq_affinity")) {
-    if (irq) {
-      JsonValue table = JsonValue::object();
-      for (const auto& [name, cpus] : irq->per_irq) {
-        table[name] = int_vector_to_json(cpus);
-      }
-      add_fact(facts, collector, "irq_affinity", std::move(table), "table",
-               FactStatus::Ok, "/proc/irq/*/smp_affinity_list");
-    } else {
-      add_fact(facts, collector, "irq_affinity", nullptr, "table",
-               FactStatus::NotAvailable, "/proc/irq/*/smp_affinity_list");
-    }
-  }
-  if (config.enabled(collector, "default_irq_affinity")) {
-    if (irq && irq->default_affinity) {
-      add_fact(facts, collector, "default_irq_affinity",
-               int_vector_to_json(*irq->default_affinity), "list", FactStatus::Ok,
-               "procfs:/proc/irq/default_smp_affinity");
-    } else {
-      add_fact(facts, collector, "default_irq_affinity", nullptr, "list",
-               FactStatus::NotAvailable, "procfs:/proc/irq/default_smp_affinity");
     }
   }
 

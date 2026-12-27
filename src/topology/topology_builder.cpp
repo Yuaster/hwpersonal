@@ -290,7 +290,6 @@ void attach_caches_from_facts(const FactLayer& facts, TopologyObject& root) {
     const char* size_field;
   } specs[] = {
       {"cache_l1", 1, "Data", "size_bytes"},
-      {"cache_l1i", 1, "Instruction", "size_bytes"},
       {"cache_l2", 2, "Unified", "size_bytes"},
       {"cache_l3", 3, "Unified", "size_bytes_per_slice"},
   };

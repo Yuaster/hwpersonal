@@ -20,7 +20,6 @@ const std::vector<TraitsFeatureEntry>& registered_traits_features() {
       {"cpu_frequency", traits::append_cpu_frequency},
       {"numa", traits::append_numa},
       {"cache_l1", traits::append_cache_l1},
-      {"cache_l1i", traits::append_cache_l1i},
       {"cache_l2", traits::append_cache_l2},
       {"cache_l3", traits::append_cache_l3},
       {"cache_other", traits::append_cache_other},

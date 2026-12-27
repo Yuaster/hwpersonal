@@ -57,13 +57,6 @@ class CpuIsolationRuntimeCollector final : public RuntimeCollectorBase {
                const RuntimeCollectionContext& context) const override;
 };
 
-class CpuFrequencyRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuFrequencyRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
 class CpuUtilizationRuntimeCollector final : public RuntimeCollectorBase {
  public:
   CpuUtilizationRuntimeCollector();
@@ -71,72 +64,9 @@ class CpuUtilizationRuntimeCollector final : public RuntimeCollectorBase {
                const RuntimeCollectionContext& context) const override;
 };
 
-class CpuSchedstatRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuSchedstatRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuStatRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuStatRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuInterruptsRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuInterruptsRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuSoftirqsRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuSoftirqsRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuSoftnetRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuSoftnetRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuThermalRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuThermalRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuRaplRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuRaplRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
 class CpuResctrlRuntimeCollector final : public RuntimeCollectorBase {
  public:
   CpuResctrlRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuVulnerabilitiesRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuVulnerabilitiesRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
-class CpuInfoRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  CpuInfoRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
 };

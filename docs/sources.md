@@ -134,8 +134,8 @@
 复用来源：
 
 - `read_allowed_cpus()` 位于 `src/platform/linux/affinity.cpp`，适配自 `hwloc 2.16.0 hwloc/topology-linux.c` 的 `hwloc_linux_find_kernel_nr_cpus()` 和 `hwloc_linux_get_tid_cpubind()`（BSD-3-Clause），保留动态 CPU set 分配、`sched_getaffinity()` 和 `/proc/self/status` 回退；静态 `cpu_mapping` 与动态 `cpu_virtualization_runtime`/`cpu_isolation_runtime` 共用该读取函数，避免各自复制 hwloc 逻辑；
-- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、当前进程 stat、cgroup v2 CPU 接口、isolated/nohz_full、scheduler/IRQ affinity 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 cpufreq/cpuinfo/vulnerabilities，`runtime_stats.cpp` 负责 schedstat/softirqs/softnet/interrupts，`runtime_devices.cpp` 负责 thermal/cooling/RAPL/resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
-- Linux kernel procfs/sysfs/cgroup v2 接口说明：`/proc/stat`、`/proc/pressure/cpu`、`/proc/loadavg`、`/proc/self/stat`、`/proc/self/cgroup`、`/sys/fs/cgroup/.../{cpu.max,cpu.weight,cpu.stat,cpuset.cpus.effective}`、`/sys/devices/system/cpu/isolated`/`nohz_full`/`smt/active`、`/proc/irq/*/smp_affinity_list`，以及 `sched_getscheduler`/`sched_getparam`/`getpriority` 系统调用；其余 CPU 动态读取的 node_exporter 来源见 2.11；
+- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、当前进程 stat、cgroup v2 CPU 接口、isolated/nohz_full、scheduler 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 `/proc/cpuinfo` 解析（供运行时 ISA 能力采集复用），`runtime_devices.cpp` 负责 resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
+- Linux kernel procfs/sysfs/cgroup v2 接口说明：`/proc/stat`、`/proc/pressure/cpu`、`/proc/loadavg`、`/proc/self/stat`、`/proc/self/cgroup`、`/sys/fs/cgroup/.../{cpu.max,cpu.weight,cpu.stat,cpuset.cpus.effective}`、`/sys/devices/system/cpu/isolated`/`nohz_full`/`smt/active`，以及 `sched_getscheduler`/`sched_getparam`/`getpriority` 系统调用；其余 CPU 动态读取的 node_exporter 来源见 2.11；
 - CPU list/cpumask、sysfs 文本读取等公共解析复用本项目 `src/platform/linux/sysfs.cpp` 中已适配自 `hwloc`/`cpuinfo` 的实现。
 
 动态 collector 文件：
@@ -144,20 +144,12 @@
 - `src/collectors/cpu_mapping/runtime_isolation.cpp`；
 - `src/collectors/cpu_cores/runtime_quota.cpp`；
 - `src/collectors/cpu_cores/runtime_utilization.cpp`；
-- `src/collectors/cpu_cores/runtime_schedstat.cpp`；
-- `src/collectors/cpu_cores/runtime_stat.cpp`；
-- `src/collectors/cpu_cores/runtime_interrupts.cpp`；
-- `src/collectors/cpu_cores/runtime_softirqs.cpp`；
-- `src/collectors/cpu_cores/runtime_softnet.cpp`；
-- `src/collectors/cpu_frequency/runtime_frequency.cpp`；
-- `src/collectors/cpu_thermal/runtime_thermal.cpp`；
-- `src/collectors/cpu_power/runtime_rapl.cpp`；
 - `src/collectors/cache_l3/runtime_resctrl.cpp`；
-- `src/collectors/cpu_microarch/runtime_vulnerabilities.cpp`；
-- `src/collectors/cpu_microarch/runtime_cpu_info.cpp`；
-- `src/collectors/numa/runtime_numa.cpp`。
+- `src/collectors/numa/runtime_numa.cpp`；
+- `src/collectors/cpu_microarch/runtime_capability.cpp`；
+- `src/collectors/cpu_performance/runtime_benchmark.cpp`。
 
-其中 `runtime_utilization.cpp`、`runtime_frequency.cpp`、`runtime_quota.cpp`、`runtime_isolation.cpp` 及其余 node_exporter 对齐 collector 见 2.11；NUMA runtime collector 的 numactl 来源见 2.12。
+其中 `runtime_utilization.cpp`、`runtime_quota.cpp`、`runtime_isolation.cpp` 及其余 node_exporter 对齐 collector 见 2.11；NUMA runtime collector 的 numactl 来源见 2.12。
 
 ### 2.10 `src/topology/topology_builder.cpp` 与 `src/app/topology_dispatch_bus.cpp`
 
@@ -168,24 +160,17 @@
 
 ### 2.11 `prometheus/node_exporter` 动态 CPU collector 移植
 
-上游版本为 `prometheus/node_exporter` commit `c6e43ff0230c20abfd84f2b5d92adb8eea4b5c88`（Apache-2.0），参考源码位于 `/home/user/node_exporter/collector/`；许可证原文为 `docs/licenses/node-exporter-LICENSE`。移植时保留 Linux procfs/sysfs 路径、字段解析顺序和 Prometheus 指标语义，将 Go 的 `procfs/sysfs` 读取逻辑改为本项目现有的 C++ 文本读取与 JSON fact 组装；`cpu_linux.go`、`cpufreq_*.go`、`pressure_linux.go` 等文件头部版权说明同步保留在对应 C++ 文件头。为便于维护，平台读取实现按职责拆分在 `src/platform/linux/runtime.cpp`（core/procfs/cgroup/affinity 之外的基础运行时）、`runtime_cpu.cpp`（cpufreq/cpuinfo/vulnerabilities）、`runtime_stats.cpp`（schedstat/softirqs/softnet/interrupts）、`runtime_devices.cpp`（thermal/cooling/RAPL/resctrl），共享内部解析在 `runtime_internal.hpp`。
+上游版本为 `prometheus/node_exporter` commit `c6e43ff0230c20abfd84f2b5d92adb8eea4b5c88`（Apache-2.0），参考源码位于 `/home/user/node_exporter/collector/`；许可证原文为 `docs/licenses/node-exporter-LICENSE`。移植时保留 Linux procfs/sysfs 路径、字段解析顺序和 Prometheus 指标语义，将 Go 的 `procfs/sysfs` 读取逻辑改为本项目现有的 C++ 文本读取与 JSON fact 组装；`cpu_linux.go`、`pressure_linux.go` 等文件头部版权说明同步保留在对应 C++ 文件头。为便于维护，平台读取实现按职责拆分在 `src/platform/linux/runtime.cpp`（core/procfs/cgroup/affinity 之外的基础运行时）、`runtime_cpu.cpp`（cpuinfo）、`runtime_devices.cpp`（resctrl），共享内部解析在 `runtime_internal.hpp`。
+
+以下与 LLM 推理硬件画像/推理决策关联度低的 collector 已按项目范围移除：`cpu_interrupts_runtime`、`cpu_softirqs_runtime`、`cpu_softnet_runtime`、`cpu_frequency_runtime`、`cpu_thermal_runtime`、`cpu_rapl_runtime`、`cpu_schedstat_runtime`、`cpu_stat_runtime`、`cpu_vulnerabilities_runtime`、`cpu_info_runtime`；对应的 `runtime_interrupts.cpp`、`runtime_softirqs.cpp`、`runtime_softnet.cpp`、`runtime_frequency.cpp`、`runtime_thermal.cpp`、`runtime_rapl.cpp`、`runtime_schedstat.cpp`、`runtime_stat.cpp`、`runtime_vulnerabilities.cpp`、`runtime_cpu_info.cpp` 及其 trait 实现已删除。静态 `cache_l1i`（指令缓存）与推理数据缓存决策关联度低，也一并移除。
 
 | node_exporter collector/文件 | 本项目实现 | 移植内容与指标映射 |
 |---|---|---|
-| `cpu_linux.go`（`/proc/stat` CPU 时间、guest、online、isolated、thermal throttle、`/proc/cpuinfo` info/flags/bugs/frequency） | `src/collectors/cpu_cores/runtime_utilization.cpp`、`src/collectors/cpu_mapping/runtime_isolation.cpp`、`src/collectors/cpu_frequency/runtime_frequency.cpp`、`src/collectors/cpu_microarch/runtime_cpu_info.cpp`、`src/platform/linux/runtime.cpp`、`src/platform/linux/runtime_cpu.cpp` | 保留 per-CPU 时间累计值（`user`/`nice`/`system`/`idle`/`iowait`/`irq`/`softirq`/`steal`）及换算为秒的规则，输出 `cpu_seconds_total`、`cpu_guest_seconds_total`、`cpu_online`、`cpu_isolated`、`core_throttles_total`、`package_throttles_total`；`/proc/cpuinfo` 输出 `cpu_info`、`cpu_flags`、`cpu_bugs` 及 `cpuinfo_frequency_hertz`。`cpu_online` 与上游一致，仅在 `cpu0/online` 存在时输出；`cpu_info`/`flag_info`/`bug_info` 上游默认关闭，这里按项目“指标默认启用”约定默认输出，其中 `cpu_flags`/`cpu_bugs` 取第一个 CPU |
-| `cpufreq_common.go`、`cpufreq_linux.go` | `src/collectors/cpu_frequency/runtime_frequency.cpp`、`src/platform/linux/runtime_cpu.cpp` | 按上游改为逐 online CPU 读取 `/sys/devices/system/cpu/cpuN/cpufreq`，kHz 转 Hz，输出 `frequency_hertz`、`frequency_avg_hertz`、`frequency_min_hertz`、`frequency_max_hertz`、`scaling_frequency_hertz`、`scaling_frequency_min_hertz`、`scaling_frequency_max_hertz`、`scaling_governor`（每个 CPU 下按可用 governor 输出启用布尔状态）；保留本项目已有的 `per_cpu_current_frequency_khz`、`current_to_max_frequency_ratio`、`cpufreq_*` 等 fact 作为兼容扩展 |
+| `cpu_linux.go`（`/proc/stat` CPU 时间、guest、online、isolated） | `src/collectors/cpu_cores/runtime_utilization.cpp`、`src/collectors/cpu_mapping/runtime_isolation.cpp`、`src/platform/linux/runtime.cpp` | 保留 per-CPU 时间累计值（`user`/`nice`/`system`/`idle`/`iowait`/`irq`/`softirq`/`steal`）及换算为秒的规则，输出 `cpu_seconds_total`、`cpu_guest_seconds_total`、`cpu_online`、`cpu_isolated`；`cpu_online` 与上游一致，仅在 `cpu0/online` 存在时输出 |
 | `pressure_linux.go` | `src/collectors/cpu_cores/runtime_quota.cpp`、`src/platform/linux/runtime.cpp` | 保留 `/proc/pressure/cpu` 解析及 `PSI` 语义；在已有 `psi_*` 指标外补充 node_exporter 的 `pressure_cpu_waiting_seconds_total`（`some.total` 微秒转秒） |
-| `schedstat_linux.go` + `procfs/schedstat.go` | `src/collectors/cpu_cores/runtime_schedstat.cpp`、`src/platform/linux/runtime_stats.cpp` | 保留 `/proc/schedstat` `cpuN` 行解析（`running_ns`、`waiting_ns`、`timeslices`），输出 `running_seconds_total`、`waiting_seconds_total`、`timeslices_total`（`ns/1e9`） |
-| `stat_linux.go` | `src/collectors/cpu_cores/runtime_stat.cpp`、`src/platform/linux/runtime.cpp` | 保留 `/proc/stat` 中 `intr` 总中断、`ctxt`、`processes`、`btime`、`procs_running`、`procs_blocked` 以及可选 `softirq` 向量统计，输出 `intr_total`、`context_switches_total`、`forks_total`、`boot_time_seconds`、`procs_running`、`procs_blocked`、`softirqs_total` |
-| `interrupts_common.go`、`interrupts_linux.go` | `src/collectors/cpu_cores/runtime_interrupts.cpp`、`src/platform/linux/runtime_stats.cpp` | 保留 `/proc/interrupts` CPU 列对齐、IRQ 名称/`info`/`devices` 解析，输出 `interrupts_total` 表（每个 IRQ 下含 `info`、`devices`、`per_cpu`） |
-| `softirqs_common.go`、`softirqs_linux.go` + `procfs` | `src/collectors/cpu_cores/runtime_softirqs.cpp`、`src/platform/linux/runtime_stats.cpp` | 保留 `/proc/softirqs` 表头 CPU 列与每行类型统计，输出 `softirqs_functions_total` 表（`cpuN` → 各软中断类型计数） |
-| `softnet_linux.go` + `procfs/net_softnet.go` | `src/collectors/cpu_cores/runtime_softnet.cpp`、`src/platform/linux/runtime_stats.cpp` | 保留 `/proc/net/softnet_stat` 十六进制列解析（兼容新版第 13/14 列 backlog/index），输出 `processed_total`、`dropped_total`、`times_squeezed_total`、`cpu_collision_total`、`received_rps_total`、`flow_limit_count_total`、`backlog_len` |
-| `thermal_zone_linux.go` | `src/collectors/cpu_thermal/runtime_thermal.cpp`、`src/platform/linux/runtime_devices.cpp` | 保留 `/sys/class/thermal/thermal_zone*` 的 `type`/`temp`（毫摄氏度转摄氏度）以及 `cooling_device*` 的 `type`/`cur_state`/`max_state`，名称剥离 `thermal_zone`/`cooling_device` 前缀（对应上游 `zone`/`name` 标签），输出 `thermal_zone_temp_celsius`、`cooling_device_cur_state`、`cooling_device_max_state` |
-| `rapl_linux.go` + `procfs/sysfs/class_powercap.go` | `src/collectors/cpu_power/runtime_rapl.cpp`、`src/platform/linux/runtime_devices.cpp` | 保留 `/sys/class/powercap` 目录扫描、`name`/`energy_uj` 读取、微焦转焦换算，以及从名称 `-N` 后缀或重名计数生成 `index` 的规则；输出 `rapl_joules_total` 表（以唯一 `path` 为键，含 `index`、`path`、`name`、`joules_total`） |
 | `resctrl_linux.go` + `procfs/resctrlfs/mon_data.go` | `src/collectors/cache_l3/runtime_resctrl.cpp`、`src/platform/linux/runtime_devices.cpp` | 保留 `/sys/fs/resctrl/mon_data/mon_<resource>_<id>` 解析，仅输出 `L3`，domain id 去除前导零；读取 `mbm_total_bytes`、`mbm_local_bytes`、`llc_occupancy`，输出 `resctrl_memory_bandwidth_bytes_total`、`resctrl_llc_occupancy_bytes` |
-| `cpu_vulnerabilities_linux.go` + `procfs/sysfs/vulnerability.go` | `src/collectors/cpu_microarch/runtime_vulnerabilities.cpp`、`src/platform/linux/runtime_cpu.cpp` | 保留 `/sys/devices/system/cpu/vulnerabilities/*` 读取和状态归类（`not affected`/`vulnerable`/`mitigation`/`unknown`，其余内容归为 `unknown`），输出 `cpu_vulnerabilities_info` 表（codename → `state`、`mitigation`） |
 
-除下面列出的未移植项外，node_exporter 中与 CPU 动态指标直接相关的 Linux collector 已覆盖（`cpu`、`cpufreq`、`pressure` 的 CPU 部分、`schedstat`、`stat`、`interrupts`、`softirqs`、`softnet`、`thermal_zone`、`rapl`、`resctrl`、`cpu_vulnerabilities`）；`loadavg` 的 `load1/5/15` 语义对应本项目已有的 `loadavg_1m/5m/15m`。
+当前保留的 node_exporter 相关 Linux collector 包括 `cpu` 的时间/online/isolated 部分、`pressure` 的 CPU 部分、`resctrl`；`loadavg` 的 `load1/5/15` 语义对应本项目已有的 `loadavg_1m/5m/15m`。
 
 仍未移植的 node_exporter collector：`perf_linux.go`（需要长期持有 `perf_event_open` fd、PMU/软件/缓存/跟踪点事件和权限，且上游默认禁用，当前请求/定时动态总线以无持久 fd 的快照采集为主）、`processes_linux.go` 与 `cgroups_linux.go`（属于进程/线程与 cgroup 资源汇总，不属于纯 CPU 硬件动态指标；本项目的 cgroup CPU quota/stat 已在 `runtime_quota.cpp` 中实现）。
 

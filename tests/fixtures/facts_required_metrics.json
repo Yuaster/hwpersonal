@@ -9,7 +9,6 @@
     "cpu_frequency": ["per_cpu_max_frequency_khz", "base_frequency_mhz"],
     "numa": ["numa_node_count", "numa_cpu_membership", "numa_cpu_to_node", "numa_online_nodes", "numa_possible_nodes", "numa_distance_matrix", "numa_memory_total_kb", "numa_memory_total_bytes", "numa_node_details"],
     "cache_l1": ["size_bytes", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
-    "cache_l1i": ["size_bytes", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
     "cache_l2": ["size_bytes", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
     "cache_l3": ["total_size_bytes", "instance_count", "size_bytes_per_slice", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
     "cache_other": ["line_bytes"],
