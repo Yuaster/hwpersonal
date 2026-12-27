@@ -119,7 +119,7 @@
 - `src/impl_x86__base_implementation.inl` 的 `GetX86Microarchitecture()`；
 - `include/cpuinfo_x86.h` 的 vendor 字符串和微架构枚举集合。
 
-适配内容：从 CPUID 读取 vendor/family/model/stepping/brand string，将上游枚举返回值映射为本项目小写字符串标识（如 `intel_skylake`、`amd_zen4`、`zhaoxin_lujiazui`），未知返回 `unknown`；这些原始身份字段用于内部推导 `microarchitecture`。
+适配内容：从 CPUID 读取 vendor/family/model/stepping/brand string，将上游枚举返回值映射为本项目小写字符串标识（如 `intel_skylake`、`amd_zen4`、`zhaoxin_lujiazui`），未知返回 `unknown`；这些原始身份字段用于内部推导 `microarchitecture`。`cpu_microarch.vector_registers` 基于 OS 可见 ISA flags 组合 XMM/YMM/ZMM/opmask（或 NEON/SVE）寄存器规格；`amx_tile` 直接读取 CPUID leaf `0x1D` 的 palette 几何字段（`total_tile_bytes`、`bytes_per_tile`、`bytes_per_row`、`max_names`、`max_rows`）。
 
 ### 2.8 `src/platform/arm64/cpu_identity.cpp`
 

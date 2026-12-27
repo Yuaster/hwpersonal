@@ -22,7 +22,7 @@ C++ 实现的 CPU 静态硬件信息采集项目。目标是在 Linux 环境下�
 |---|---|
 | `cpu/base` | 指令集架构、位宽、字节序；物理核数/逻辑线程数 |
 | `cpu/topology` | 物理核 ↔ 逻辑 CPU 映射（package/die/core/cluster/sibling，含 package/die/cluster 的 CPU 集合）；逐物理核明细与 `cpu_capacity`；SMT 状态；核心类型（异构核条件项）；每核频率上限（P1/成本模型输入）；NUMA 归属；共享缓存域 |
-| `cpu/microarch` | 完整 x86 特性 flags（`cpu_features` 的 `X86Features` 覆盖范围）；ARM/AArch64 特性 flags（HWCAP/HWCAP2）与 SVE/SME VL；`cpu_microarch.microarchitecture` 作为 uarch 标识/调优输入 |
+| `cpu/microarch` | 完整 x86 特性 flags（`cpu_features` 的 `X86Features` 覆盖范围）；ARM/AArch64 特性 flags（HWCAP/HWCAP2）与 SVE/SME VL；`cpu_microarch.microarchitecture` 作为 uarch 标识/调优输入；`vector_registers` 与 `amx_tile` 提供寄存器文件/AMX tile 几何与片上容量约束 |
 | `cpu/cache/l1`、`l2`、`l3` | L1I/L1D/L2/L3 容量、ways、sets、每实例 `line_bytes`、实例数、共享范围、L3 slice/域容量 |
 | `cpu/cache/other` | 缓存行 `line_bytes` |
 
@@ -65,7 +65,7 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 | Collector | 覆盖字段 | 当前数据源 | 配置键 |
 |---|---|---|---|
 | `cpu_arch` | 指令集架构、位宽、字节序 | `uname`、编译平台信息 | `isa_architecture`、`bit_width`、`endianness` |
-| `cpu_microarch` | CPU 微架构标识（由 CPUID/MIDR 推导） | x86 CPUID；ARM sysfs MIDR / `/proc/cpuinfo`；uarch 查表复用上游 | `microarchitecture` |
+| `cpu_microarch` | CPU 微架构标识、向量寄存器文件规格、AMX tile 规格 | x86 CPUID（含 leaf `0xD`/`0x1D`）；ARM sysfs MIDR / `/proc/cpuinfo` / `prctl`；uarch 查表复用上游 | `microarchitecture`、`vector_registers`、`amx_tile` |
 | `cpu_cores` | 物理核/逻辑线程数量、在线 CPU 列表 | `sysfs` 拓扑、`online`、`sysconf` fallback | `physical_cores`、`logical_cpus`、`online_cpu_list` |
 | `cpu_mapping` | 逻辑 CPU → package/die/core/cluster/siblings 及对应 CPU 集合；`cpu_capacity`；allowed cpuset；逐物理核明细；拓扑汇总（含 die/cluster 明细） | `sysfs` 拓扑（`core_cpus`/`package_cpus`/`die_cpus`/`cluster_cpus` 及旧文件名 fallback）、`cpu_capacity`、`sched_getaffinity`、`/proc/self/status` fallback、逐核缓存/MIDR | `logical_to_physical`、`thread_siblings`、`allowed_cpuset`、`per_core_details`、`topology_summary` |
 | `smt` | SMT 状态、每核线程数 | `sysfs` 拓扑 | `smt_active`、`threads_per_core` |
@@ -78,6 +78,13 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 | `cache_other` | 缓存行大小 | `sysfs` `coherency_line_size` | `line_bytes` |
 | `isa_x86` | 完整 x86 静态 flags（`cpu_features` 的 `X86Features` + 项目已有 VMX/SVM/SMEP/SMAP）；不支持平台仅输出单个 `unsupported` 标记 | CPUID + XGETBV（OS 状态位门控）；AMD/Hygon 额外 CPUID 叶子；`HasSecondFMA` 品牌字符串判断 | 见 `config/collectors.json` |
 | `isa_arm` | 完整 AArch64 HWCAP/HWCAP2 静态 flags，以及 SVE/SME VL；不支持平台仅输出单个 `unsupported` 标记 | `auxv` HWCAP/HWCAP2、`/proc/cpuinfo` Features fallback、`prctl(PR_SVE_GET_VL)`、`prctl(PR_SME_GET_VL)`；MIDR 白名单补 FP16/RDM | 见 `config/collectors.json` |
+
+`cpu_microarch` 的寄存器/AMX 规格字段：
+
+| 字段 | 内容 |
+|---|---|
+| `vector_registers` | 顶层 `register_file_count`、`register_file_width_bits`；x86 下为 `xmm`/`ymm`/`zmm`/`opmask`，ARM 下为 `neon`/`sve`；每类含 `supported`、`count`、`width_bits`、`total_bytes` |
+| `amx_tile` | CPUID leaf `0x1D` 返回值：`hardware_supported`、`max_palette`、`palette`、`tile_registers`、`max_rows`、`bytes_per_row`、`bytes_per_tile`、`total_tile_bytes`、`tile_config_bytes`；无 AMX 时 `status: "n/a"` |
 
 ### 2.2 输出格式与状态
 
@@ -108,7 +115,7 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 - 缓存容量、ways、sets、line_bytes、shared_cpu_list 按缓存实例去重后以数组输出；L1/L2 数组元素对应去重后的缓存实例，L3 的 `total_size_bytes` 为各实例之和；
 - `cpu_frequency` 在未暴露 `cpufreq` 的环境（例如当前 WSL）输出 `status: "n/a"` 和 `value: null`，不会伪造数值；
 - `isa_arm` 在 x86 构建中只输出单个 `unsupported` 事实（`status: "unsupported"`，`value: null`）；`isa_x86` 在 AArch64 构建中同理；
-- `cpu_microarch` 输出 `microarchitecture`（uarch 标识）；不支持的平台输出 `status: "unsupported"`。
+- `cpu_microarch` 输出 `microarchitecture`（uarch 标识）、`vector_registers`（XMM/YMM/ZMM/opmask 或 NEON/SVE 的寄存器数量、位宽和总字节数）和 `amx_tile`（AMX tile 数量、最大行数、每行字节、每 tile/总 tile 字节和 TILECFG 字节数）；不支持的能力输出 `status: "unsupported"` 或 `n/a`。
 
 ### 2.3 事实层调度总线与内部对象
 
@@ -145,7 +152,7 @@ FactDispatchBus::dispatch(selected_collectors)
 当前已实现基础 traits 聚合（`TraitsDispatchBus` / `build_traits_layer()` / `traits_to_json()`）：
 
 - `cpu_arch`：ISA、位宽、字节序；
-- `cpu_microarch`：仅 `microarchitecture`；
+- `cpu_microarch`：`microarchitecture`、`vector_registers`、`amx_tile`；向量寄存器数量/位宽和 AMX tile 几何可用于 LUT/tile 布局与片上容量约束；
 - `cpu_cores`、`smt`、`core_type`：核数、online CPU 列表、SMT、核心类型与各类型数量；
 - `cpu_mapping`：逻辑 CPU 数、allowed CPU 数、物理核数、拓扑汇总；
 - `cpu_frequency`：可用频率的最小值/最大值与 CPU 数；
@@ -655,7 +662,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 | collectors 键 | 指标开关示例 |
 |---|---|
 | `cpu_arch` | `isa_architecture`、`bit_width`、`endianness` |
-| `cpu_microarch` | `microarchitecture` |
+| `cpu_microarch` | `microarchitecture`、`vector_registers`、`amx_tile` |
 | `cpu_cores` | `physical_cores`、`logical_cpus`、`online_cpu_list` |
 | `cpu_mapping` | `logical_to_physical`、`thread_siblings`、`allowed_cpuset`、`per_core_details` |
 | `smt` | `smt_active`、`threads_per_core` |
@@ -705,7 +712,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - 新增 `cpu_microarch.microarchitecture` 微架构识别和 `cpu_mapping.per_core_details` 逐核明细；
 - 事实层调度总线 `FactDispatchBus`、`RuntimeFactDispatchBus`、拓扑总线 `TopologyDispatchBus`、内部对象 `FactLayer`、规范化和校验、独立 CLI 入口已实现；
 - 特征层调度总线 `TraitsDispatchBus`、动态 CPU 特征层总线 `RuntimeTraitsDispatchBus`、静态+动态完整特征层总线 `CompleteTraitsDispatchBus`、每特征一函数注册表、事实层文件持久化/恢复和 traits 结果文件输出已实现；CLI 提供 `traits`、`runtime-traits` 与 `complete-traits`；
-- CPU 派生能力与微基准：已实现静态 `cpu_capability` trait（理论峰值、数据类型/点积能力矩阵、NUMA 模式派生）、动态 `cpu_capability_runtime`（XCR0/XCOMP/AMX/SVE/SME/运行时 ISA flags）和 `cpu_performance_runtime`（持续算力、缓存带宽/延迟、core-to-core 延迟微基准，参考 KCORES/core-to-core-latency-plus 思路，不复制源码）；
+- CPU 派生能力与微基准：已实现静态 `cpu_capability` trait（理论峰值、数据类型/点积能力矩阵、NUMA 模式派生）、`cpu_microarch` 的向量寄存器文件/AMX tile 规格、动态 `cpu_capability_runtime`（XCR0/XCOMP/AMX/SVE/SME/运行时 ISA flags）和 `cpu_performance_runtime`（持续算力、缓存带宽/延迟、core-to-core 延迟微基准，参考 KCORES/core-to-core-latency-plus 思路，不复制源码）；
 - JSON 输出使用 `nlohmann/json`，通过 vcpkg manifest 管理；
 - 配置解析和指标开关已接入，调度总线按 JSON bool 值决定 collector/metric 采集；
 - 拓扑/缓存/频率/核心类型/NUMA/亲和性、ISA、微架构识别、动态 CPU 采集已复用并适配 `hwloc`、`cpuinfo`、`cpu_features`、`prometheus/node_exporter`、`numactl/numactl libnuma` 代码，映射见 `docs/sources.md`；

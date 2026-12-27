@@ -1,7 +1,7 @@
 {
   "collectors": {
     "cpu_arch": ["isa_architecture", "bit_width", "endianness"],
-    "cpu_microarch": ["microarchitecture"],
+    "cpu_microarch": ["microarchitecture", "vector_registers", "amx_tile"],
     "cpu_cores": ["physical_cores", "logical_cpus", "online_cpu_list"],
     "cpu_mapping": ["logical_to_physical", "thread_siblings", "allowed_cpuset", "per_core_details", "topology_summary"],
     "smt": ["smt_active", "threads_per_core"],

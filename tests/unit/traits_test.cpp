@@ -37,7 +37,8 @@ int main() {
       !traits.data["numa"].contains("numa_distance_matrix") ||
       !traits.data["cache_l3"].contains("cache_id") ||
       !traits.data["cpu_mapping"].contains("topology_summary") ||
-      !traits.data["cpu_microarch"].contains("microarchitecture")) {
+      !traits.data["cpu_microarch"].contains("microarchitecture") ||
+      !traits.data["cpu_microarch"].contains("vector_registers")) {
     return 8;
   }
   nlohmann::json parsed;

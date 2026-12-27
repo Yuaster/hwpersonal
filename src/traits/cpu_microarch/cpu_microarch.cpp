@@ -3,11 +3,16 @@
 namespace hwpersonal::traits {
 
 void append_cpu_microarch(const FactLayer& facts, JsonValue& out) {
-  if (const auto* value = trait_fact_value(facts, "cpu_microarch.microarchitecture")) {
-    if (!value->is_null()) {
-      out["cpu_microarch"] = JsonValue::object();
-      out["cpu_microarch"]["microarchitecture"] = *value;
+  JsonValue microarch = JsonValue::object();
+  for (const char* metric : {"microarchitecture", "vector_registers", "amx_tile"}) {
+    if (const auto* value = trait_fact_value(facts, std::string("cpu_microarch.") + metric)) {
+      if (!value->is_null()) {
+        microarch[metric] = *value;
+      }
     }
+  }
+  if (!microarch.empty()) {
+    out["cpu_microarch"] = std::move(microarch);
   }
 }
 

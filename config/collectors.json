@@ -8,7 +8,9 @@
       "endianness": true
     },
     "cpu_microarch": {
-      "microarchitecture": true
+      "microarchitecture": true,
+      "vector_registers": true,
+      "amx_tile": true
     },
     "cpu_cores": {
       "physical_cores": true,

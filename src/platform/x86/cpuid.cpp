@@ -559,4 +559,29 @@ std::map<std::string, bool> read_isa_flags() {
   return flags;
 }
 
+AmxTileInfo read_amx_tile_info() {
+  AmxTileInfo info;
+#if defined(__x86_64__) || defined(__i386__)
+  const Leaf leaf_0 = GetCpuidLeaf(0, 0);
+  if (leaf_0.eax < 0x1DU) {
+    return info;
+  }
+  const Leaf main = GetCpuidLeaf(0x1DU, 0);
+  info.max_palette = static_cast<int>(main.eax);
+  if (main.eax < 1U) {
+    return info;
+  }
+  const Leaf palette = GetCpuidLeaf(0x1DU, 1);
+  info.total_tile_bytes = static_cast<int>(palette.eax & 0xFFFFU);
+  info.bytes_per_tile = static_cast<int>((palette.eax >> 16) & 0xFFFFU);
+  info.bytes_per_row = static_cast<int>(palette.ebx & 0xFFFFU);
+  info.tile_registers = static_cast<int>((palette.ebx >> 16) & 0xFFFFU);
+  info.max_rows = static_cast<int>(palette.ecx & 0xFFFFU);
+  info.supported = info.tile_registers > 0 && info.max_rows > 0 &&
+                   info.bytes_per_row > 0 && info.bytes_per_tile > 0 &&
+                   info.total_tile_bytes > 0;
+#endif
+  return info;
+}
+
 }  // namespace hwpersonal::platform::x86
