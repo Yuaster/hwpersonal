@@ -11,12 +11,18 @@ IsaArmCollector::IsaArmCollector() : CollectorBase("isa_arm") {}
 FactList IsaArmCollector::run(const CollectionConfig& config) const {
   FactList facts;
   const auto info = platform::arm64::read_isa_info();
-  const FactStatus status = info.supported ? FactStatus::Ok : FactStatus::Unsupported;
   const std::string source = "auxv:AT_HWCAP/AT_HWCAP2";
+  if (!info.supported) {
+    if (config.enabled("isa_arm", "unsupported")) {
+      add_fact(facts, "isa_arm", "unsupported", nullptr, "enum",
+               FactStatus::Unsupported, source);
+    }
+    return facts;
+  }
 
   for (const auto& [name, value] : info.flags) {
     if (config.enabled("isa_arm", name)) {
-      add_fact(facts, "isa_arm", name, value, "bool", status, source);
+      add_fact(facts, "isa_arm", name, value, "bool", FactStatus::Ok, source);
     }
   }
 
@@ -26,11 +32,10 @@ FactList IsaArmCollector::run(const CollectionConfig& config) const {
       return;
     }
     if (value) {
-      add_fact(facts, "isa_arm", name, *value, "bytes", status, value_source);
+      add_fact(facts, "isa_arm", name, *value, "bytes", FactStatus::Ok, value_source);
     } else {
       add_fact(facts, "isa_arm", name, nullptr, "bytes",
-               info.supported ? FactStatus::NotAvailable : FactStatus::Unsupported,
-               value_source);
+               FactStatus::NotAvailable, value_source);
     }
   };
 

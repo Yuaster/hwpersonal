@@ -94,8 +94,6 @@ void append_combined_cpu(const JsonValue& static_traits,
   copy_number(isolation, "cpuset_cpu_count", combined, "runtime_cpuset_cpus");
   copy_number(isolation, "isolated_cpu_count", combined,
               "runtime_isolated_cpus");
-  copy_number(isolation, "runtime_isolated_cpu_count", combined,
-              "runtime_isolated_flag_count");
   copy_number(isolation, "nohz_full_cpu_count", combined,
               "runtime_nohz_full_cpus");
   const auto runtime_smt_active = bool_field(isolation, "smt_active");

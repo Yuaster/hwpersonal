@@ -13,10 +13,9 @@
  * limitations under the License.
  *
  * Runtime cgroup CPU quota/throttling and CPU PSI facts from Linux cgroup v2
- * (/sys/fs/cgroup/.../cpu.max, cpu.weight, cpu.stat) and
- * /proc/pressure/cpu. The pressure waiting-seconds metric is adapted from
- * prometheus/node_exporter collector/pressure_linux.go (Apache-2.0; see
- * docs/licenses/node-exporter-LICENSE).
+ * (/sys/fs/cgroup/.../cpu.max, cpu.weight, cpu.stat) and /proc/pressure/cpu.
+ * Adapted from prometheus/node_exporter collector/pressure_linux.go
+ * (Apache-2.0; see docs/licenses/node-exporter-LICENSE).
  */
 
 #include "hwpersonal/runtime_collectors.hpp"
@@ -61,16 +60,6 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
              FactStatus::Ok, "runtime");
   }
 
-  if (config.enabled(collector, "cgroup_path")) {
-    if (cgroup_dir) {
-      add_fact(facts, collector, "cgroup_path", *cgroup_dir, "string", FactStatus::Ok,
-               "/proc/self/cgroup");
-    } else {
-      add_fact(facts, collector, "cgroup_path", nullptr, "string",
-               FactStatus::NotAvailable, "/proc/self/cgroup");
-    }
-  }
-
   const auto cpu_max = platform::linux::read_cgroup_cpu_max();
   if (config.enabled(collector, "cpu_max")) {
     if (cpu_max) {
@@ -79,24 +68,6 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
     } else {
       add_fact(facts, collector, "cpu_max", nullptr, "string", FactStatus::NotAvailable,
                "cgroup:" + cgroup_base + "/cpu.max");
-    }
-  }
-  if (config.enabled(collector, "cpu_max_quota_us")) {
-    if (cpu_max && !cpu_max->unlimited) {
-      add_fact(facts, collector, "cpu_max_quota_us", cpu_max->quota_us, "us",
-               FactStatus::Ok, "cgroup:" + cgroup_base + "/cpu.max");
-    } else {
-      add_fact(facts, collector, "cpu_max_quota_us", nullptr, "us",
-               FactStatus::NotAvailable, "cgroup:" + cgroup_base + "/cpu.max");
-    }
-  }
-  if (config.enabled(collector, "cpu_max_period_us")) {
-    if (cpu_max && cpu_max->period_us > 0) {
-      add_fact(facts, collector, "cpu_max_period_us", cpu_max->period_us, "us",
-               FactStatus::Ok, "cgroup:" + cgroup_base + "/cpu.max");
-    } else {
-      add_fact(facts, collector, "cpu_max_period_us", nullptr, "us",
-               FactStatus::NotAvailable, "cgroup:" + cgroup_base + "/cpu.max");
     }
   }
   if (config.enabled(collector, "cpu_quota_cores")) {
@@ -133,9 +104,6 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
   add_stat("nr_periods", "count", &platform::linux::CgroupCpuStat::nr_periods);
   add_stat("nr_throttled", "count", &platform::linux::CgroupCpuStat::nr_throttled);
   add_stat("throttled_usec", "us", &platform::linux::CgroupCpuStat::throttled_usec);
-  add_stat("usage_usec", "us", &platform::linux::CgroupCpuStat::usage_usec);
-  add_stat("user_usec", "us", &platform::linux::CgroupCpuStat::user_usec);
-  add_stat("system_usec", "us", &platform::linux::CgroupCpuStat::system_usec);
 
   if (config.enabled(collector, "throttle_ratio")) {
     auto pair = context.sample_cache ? context.sample_cache->cgroup_cpu_stat_pair()
@@ -180,22 +148,9 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
   add_psi("psi_some_avg10", "percent", some, &platform::linux::PsiStats::avg10);
   add_psi("psi_some_avg60", "percent", some, &platform::linux::PsiStats::avg60);
   add_psi("psi_some_avg300", "percent", some, &platform::linux::PsiStats::avg300);
-  add_psi("psi_some_total_us", "us", some, &platform::linux::PsiStats::total_us);
   add_psi("psi_full_avg10", "percent", full, &platform::linux::PsiStats::avg10);
   add_psi("psi_full_avg60", "percent", full, &platform::linux::PsiStats::avg60);
   add_psi("psi_full_avg300", "percent", full, &platform::linux::PsiStats::avg300);
-  add_psi("psi_full_total_us", "us", full, &platform::linux::PsiStats::total_us);
-
-  if (config.enabled(collector, "pressure_cpu_waiting_seconds_total")) {
-    if (psi && psi->some.present) {
-      add_fact(facts, collector, "pressure_cpu_waiting_seconds_total",
-               static_cast<double>(psi->some.total_us) / 1000000.0, "seconds",
-               FactStatus::Ok, "/proc/pressure/cpu");
-    } else {
-      add_fact(facts, collector, "pressure_cpu_waiting_seconds_total", nullptr, "seconds",
-               FactStatus::NotAvailable, "/proc/pressure/cpu");
-    }
-  }
 
   return facts;
 }

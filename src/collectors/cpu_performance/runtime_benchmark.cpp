@@ -378,7 +378,6 @@ CpuPerformanceRuntimeCollector::CpuPerformanceRuntimeCollector()
 FactList CpuPerformanceRuntimeCollector::run(
     const CollectionConfig& config,
     const RuntimeCollectionContext& context) const {
-  (void)context;
   FactList facts;
   const std::string collector = "cpu_performance_runtime";
   const auto allowed = platform::linux::read_allowed_cpus();
@@ -468,7 +467,10 @@ FactList CpuPerformanceRuntimeCollector::run(
 
   if (need_core_to_core) {
     std::vector<int> cpus = allowed;
-    if (cpus.size() > 16) cpus.resize(16);
+    const size_t max_cpus = context.core_to_core_max_cpus > 0
+                                ? static_cast<size_t>(context.core_to_core_max_cpus)
+                                : allowed.size();
+    if (cpus.size() > max_cpus) cpus.resize(max_cpus);
     JsonValue pairs = JsonValue::object();
     double minimum = std::numeric_limits<double>::max();
     double maximum = -std::numeric_limits<double>::max();

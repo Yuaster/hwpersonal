@@ -68,13 +68,6 @@ struct LoadAverageSample {
 
 std::optional<LoadAverageSample> read_loadavg();
 
-struct SelfProcessStat {
-  long long utime_ticks = 0;
-  long long stime_ticks = 0;
-};
-
-std::optional<SelfProcessStat> read_self_process_stat();
-
 struct CgroupCpuStat {
   long long usage_usec = -1;
   long long user_usec = -1;
@@ -100,14 +93,6 @@ std::optional<std::vector<int>> read_cgroup_cpuset_effective();
 
 std::vector<int> read_isolated_cpus();
 std::vector<int> read_nohz_full_cpus();
-
-struct SchedulerInfo {
-  std::string policy;
-  long long priority = 0;
-  int nice = 0;
-};
-
-std::optional<SchedulerInfo> read_self_scheduler_info();
 
 struct ResctrlDomainInfo {
   std::string id;

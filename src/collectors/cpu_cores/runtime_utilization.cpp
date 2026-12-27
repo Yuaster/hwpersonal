@@ -12,12 +12,11 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Runtime CPU utilization, load/runqueue and current-process CPU time facts.
- * CPU seconds/guest and online metrics are adapted from
- * prometheus/node_exporter collector/cpu_linux.go (Apache-2.0; see
- * docs/licenses/node-exporter-LICENSE).
+ * Runtime CPU utilization and load/runqueue facts. CPU seconds and online
+ * metrics are adapted from prometheus/node_exporter collector/cpu_linux.go
+ * (Apache-2.0; see docs/licenses/node-exporter-LICENSE).
  * Utilization/steal deltas use the shared /proc/stat two-sample cache;
- * /proc/loadavg, /proc/stat procs_* and /proc/self/stat are read directly.
+ * /proc/loadavg and /proc/stat procs_* are read directly.
  */
 
 #include "hwpersonal/runtime_collectors.hpp"
@@ -150,12 +149,10 @@ FactList CpuUtilizationRuntimeCollector::run(
       pair ? std::optional<platform::linux::ProcStatSample>(pair->second)
            : platform::linux::read_proc_stat();
 
-  if (config.enabled(collector, "cpu_seconds_total") ||
-      config.enabled(collector, "cpu_guest_seconds_total")) {
+  if (config.enabled(collector, "cpu_seconds_total")) {
     long long ticks = sysconf(_SC_CLK_TCK);
     if (ticks <= 0) ticks = 100;
     JsonValue seconds = JsonValue::object();
-    JsonValue guest_seconds = JsonValue::object();
     if (latest_stat) {
       for (const auto& [cpu, t] : latest_stat->per_cpu) {
         const std::string key = "cpu" + std::to_string(cpu);
@@ -169,29 +166,14 @@ FactList CpuUtilizationRuntimeCollector::run(
         modes["softirq"] = static_cast<double>(t.softirq) / static_cast<double>(ticks);
         modes["steal"] = static_cast<double>(t.steal) / static_cast<double>(ticks);
         seconds[key] = std::move(modes);
-        JsonValue guest = JsonValue::object();
-        guest["user"] = static_cast<double>(t.guest) / static_cast<double>(ticks);
-        guest["nice"] = static_cast<double>(t.guest_nice) / static_cast<double>(ticks);
-        guest_seconds[key] = std::move(guest);
       }
     }
-    if (config.enabled(collector, "cpu_seconds_total")) {
-      if (!seconds.empty()) {
-        add_fact(facts, collector, "cpu_seconds_total", std::move(seconds), "seconds",
-                 FactStatus::Ok, "/proc/stat");
-      } else {
-        add_fact(facts, collector, "cpu_seconds_total", nullptr, "seconds",
-                 FactStatus::NotAvailable, "/proc/stat");
-      }
-    }
-    if (config.enabled(collector, "cpu_guest_seconds_total")) {
-      if (!guest_seconds.empty()) {
-        add_fact(facts, collector, "cpu_guest_seconds_total", std::move(guest_seconds),
-                 "seconds", FactStatus::Ok, "/proc/stat");
-      } else {
-        add_fact(facts, collector, "cpu_guest_seconds_total", nullptr, "seconds",
-                 FactStatus::NotAvailable, "/proc/stat");
-      }
+    if (!seconds.empty()) {
+      add_fact(facts, collector, "cpu_seconds_total", std::move(seconds), "seconds",
+               FactStatus::Ok, "/proc/stat");
+    } else {
+      add_fact(facts, collector, "cpu_seconds_total", nullptr, "seconds",
+               FactStatus::NotAvailable, "/proc/stat");
     }
   }
 
@@ -252,20 +234,6 @@ FactList CpuUtilizationRuntimeCollector::run(
                FactStatus::NotAvailable, "procfs:/proc/stat,sysfs:online");
     }
   }
-
-  const auto self_stat = platform::linux::read_self_process_stat();
-  auto add_self = [&](const char* metric, long long platform::linux::SelfProcessStat::*member) {
-    if (!config.enabled(collector, metric)) return;
-    if (self_stat) {
-      add_fact(facts, collector, metric, (*self_stat).*member, "ticks", FactStatus::Ok,
-               "procfs:/proc/self/stat");
-    } else {
-      add_fact(facts, collector, metric, nullptr, "ticks", FactStatus::NotAvailable,
-               "procfs:/proc/self/stat");
-    }
-  };
-  add_self("process_utime_ticks", &platform::linux::SelfProcessStat::utime_ticks);
-  add_self("process_stime_ticks", &platform::linux::SelfProcessStat::stime_ticks);
 
   return facts;
 }

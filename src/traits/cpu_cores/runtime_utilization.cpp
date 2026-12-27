@@ -8,8 +8,8 @@ void append_cpu_utilization_runtime(const FactLayer& facts, JsonValue& out) {
   traits_helpers::copy_trait_fields(
       facts, utilization, "cpu_utilization_runtime",
       {"sample_window_ms", "cpu_utilization_percent", "loadavg_1m", "loadavg_5m",
-       "loadavg_15m", "processes_running", "processes_blocked", "runqueue_per_cpu",
-       "process_utime_ticks", "process_stime_ticks"});
+       "loadavg_15m", "processes_running", "processes_blocked",
+       "runqueue_per_cpu"});
 
   const auto add_summary = [&](const char* fact, const char* key, bool include_sum) {
     const auto* value =

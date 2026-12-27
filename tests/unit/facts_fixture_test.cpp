@@ -43,6 +43,10 @@ int main() {
     if (!parsed["facts"].contains(collector.key())) {
       return 7;
     }
+    if ((collector.key() == "isa_x86" || collector.key() == "isa_arm") &&
+        parsed["facts"][collector.key()].contains("unsupported")) {
+      continue;
+    }
     for (const auto& metric : collector.value()) {
       const std::string name = metric.get<std::string>();
       if (result.facts.find(collector.key() + "." + name) == nullptr) {

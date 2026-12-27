@@ -16,6 +16,7 @@ namespace hwpersonal {
 struct RuntimeCollectionContext {
   std::string mode = "request";
   long long sample_window_ms = 100;
+  int core_to_core_max_cpus = 16;
   std::shared_ptr<platform::linux::RuntimeSampleCache> sample_cache;
 };
 

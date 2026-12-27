@@ -13,6 +13,7 @@ namespace hwpersonal {
 struct RuntimeDispatchOptions {
   std::string mode = "request";
   long long sample_window_ms = 100;
+  int core_to_core_max_cpus = 16;
 };
 
 // Independent wrapper for a dynamic CPU fact snapshot. Unlike the static

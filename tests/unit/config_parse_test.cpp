@@ -90,6 +90,31 @@ int main() {
     return 16;
   }
 
+  const std::string performance_path = "/tmp/hwpersonal_performance_config_test.json";
+  if (!write_file(performance_path,
+                  R"({"version":"0.1","core_to_core_latency":{"max_cpus":8}})")) {
+    return 17;
+  }
+  hwpersonal::PerformanceConfig performance;
+  if (!performance.load(performance_path) ||
+      performance.core_to_core_max_cpus() != 8) {
+    return 18;
+  }
+  if (!write_file(performance_path,
+                  R"({"core_to_core_latency":{"max_cpus":1}})")) {
+    return 19;
+  }
+  if (performance.load(performance_path)) {
+    return 20;
+  }
+  if (!write_file(performance_path, R"({"unknown_key":true})")) {
+    return 21;
+  }
+  if (performance.load(performance_path)) {
+    return 22;
+  }
+  std::remove(performance_path.c_str());
+
   std::remove(config_path.c_str());
   return 0;
 }

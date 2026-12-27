@@ -12,37 +12,24 @@
     },
     "cpu_quota_runtime": {
       "sample_window_ms": true,
-      "cgroup_path": true,
       "cpu_max": true,
-      "cpu_max_quota_us": true,
-      "cpu_max_period_us": true,
       "cpu_quota_cores": true,
       "cpu_weight": true,
       "nr_periods": true,
       "nr_throttled": true,
       "throttled_usec": true,
-      "usage_usec": true,
-      "user_usec": true,
-      "system_usec": true,
       "throttle_ratio": true,
       "psi_some_avg10": true,
       "psi_some_avg60": true,
       "psi_some_avg300": true,
-      "psi_some_total_us": true,
       "psi_full_avg10": true,
       "psi_full_avg60": true,
-      "psi_full_avg300": true,
-      "psi_full_total_us": true,
-      "pressure_cpu_waiting_seconds_total": true
+      "psi_full_avg300": true
     },
     "cpu_isolation_runtime": {
       "cpuset_cpus_effective": true,
       "isolated_cpus": true,
       "nohz_full_cpus": true,
-      "cpu_isolated": true,
-      "scheduler_policy": true,
-      "scheduler_priority": true,
-      "nice": true,
       "smt_active": true
     },
     "cpu_utilization_runtime": {
@@ -57,10 +44,7 @@
       "processes_running": true,
       "processes_blocked": true,
       "runqueue_per_cpu": true,
-      "process_utime_ticks": true,
-      "process_stime_ticks": true,
       "cpu_seconds_total": true,
-      "cpu_guest_seconds_total": true,
       "cpu_online": true
     },
     "cpu_resctrl_runtime": {
@@ -69,13 +53,11 @@
     },
     "cpu_capability_runtime": {
       "xcr0_mask": true,
-      "xcr0_bits": true,
       "xcomp_supported_mask": true,
       "xcomp_permitted_mask": true,
       "amx_tilecfg_permitted": true,
       "amx_tiledata_permitted": true,
       "runtime_isa_flags": true,
-      "runtime_isa_flag_count": true,
       "sve_vl_bytes": true,
       "sme_vl_bytes": true,
       "sve_permitted": true,

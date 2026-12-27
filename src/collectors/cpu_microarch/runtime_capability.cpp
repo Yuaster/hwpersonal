@@ -28,21 +28,6 @@
 namespace hwpersonal {
 namespace {
 
-struct Xcr0Bit {
-  const char* name;
-  unsigned int bit;
-};
-
-constexpr Xcr0Bit kXcr0Bits[] = {
-    {"x87", 0},          {"sse", 1},         {"avx", 2},
-    {"bndreg", 3},       {"bndcsr", 4},      {"opmask", 5},
-    {"zmm_hi256", 6},    {"hi16_zmm", 7},    {"pt", 8},
-    {"pkru", 9},         {"pasid", 10},      {"cet_user", 11},
-    {"cet_kernel", 12},  {"hdc", 13},        {"uinstr", 14},
-    {"lbr", 15},         {"hdc2", 16},       {"tilecfg", 17},
-    {"tiledata", 18},    {"apx", 19},
-};
-
 #if defined(__x86_64__) || defined(__i386__)
 bool has_xsave_osxsave() {
   unsigned int eax = 0;
@@ -100,43 +85,19 @@ FactList CpuCapabilityRuntimeCollector::run(
   FactList facts;
   const std::string collector = "cpu_capability_runtime";
 
-  if (config.enabled(collector, "xcr0_mask") ||
-      config.enabled(collector, "xcr0_bits")) {
+  if (config.enabled(collector, "xcr0_mask")) {
 #if defined(__x86_64__) || defined(__i386__)
     const auto xcr0 = read_xcr0();
-    if (config.enabled(collector, "xcr0_mask")) {
-      if (xcr0) {
-        add_fact(facts, collector, "xcr0_mask", *xcr0, "bitmask", FactStatus::Ok,
-                 "xgetbv(0)");
-      } else {
-        add_fact(facts, collector, "xcr0_mask", nullptr, "bitmask",
-                 FactStatus::NotAvailable, "xgetbv(0)");
-      }
-    }
-    if (config.enabled(collector, "xcr0_bits")) {
-      JsonValue bits = JsonValue::object();
-      if (xcr0) {
-        for (const auto& bit : kXcr0Bits) {
-          bits[bit.name] = ((*xcr0 >> bit.bit) & 1ULL) != 0;
-        }
-      }
-      if (!bits.empty()) {
-        add_fact(facts, collector, "xcr0_bits", std::move(bits), "table",
-                 FactStatus::Ok, "xgetbv(0)");
-      } else {
-        add_fact(facts, collector, "xcr0_bits", nullptr, "table",
-                 FactStatus::NotAvailable, "xgetbv(0)");
-      }
+    if (xcr0) {
+      add_fact(facts, collector, "xcr0_mask", *xcr0, "bitmask", FactStatus::Ok,
+               "xgetbv(0)");
+    } else {
+      add_fact(facts, collector, "xcr0_mask", nullptr, "bitmask",
+               FactStatus::NotAvailable, "xgetbv(0)");
     }
 #else
-    if (config.enabled(collector, "xcr0_mask")) {
-      add_fact(facts, collector, "xcr0_mask", nullptr, "bitmask",
-               FactStatus::Unsupported, "xgetbv(0)");
-    }
-    if (config.enabled(collector, "xcr0_bits")) {
-      add_fact(facts, collector, "xcr0_bits", nullptr, "table",
-               FactStatus::Unsupported, "xgetbv(0)");
-    }
+    add_fact(facts, collector, "xcr0_mask", nullptr, "bitmask",
+             FactStatus::Unsupported, "xgetbv(0)");
 #endif
   }
 
@@ -197,8 +158,7 @@ FactList CpuCapabilityRuntimeCollector::run(
 #endif
   }
 
-  if (config.enabled(collector, "runtime_isa_flags") ||
-      config.enabled(collector, "runtime_isa_flag_count")) {
+  if (config.enabled(collector, "runtime_isa_flags")) {
     const auto entries = platform::linux::read_proc_cpuinfo();
     JsonValue flags = JsonValue::array();
     if (entries && !entries->empty()) {
@@ -206,24 +166,12 @@ FactList CpuCapabilityRuntimeCollector::run(
         flags.push_back(flag);
       }
     }
-    const int flag_count = flags.is_array() ? static_cast<int>(flags.size()) : 0;
-    if (config.enabled(collector, "runtime_isa_flags")) {
-      if (!flags.empty()) {
-        add_fact(facts, collector, "runtime_isa_flags", std::move(flags), "list",
-                 FactStatus::Ok, "procfs:/proc/cpuinfo(flags/Features)");
-      } else {
-        add_fact(facts, collector, "runtime_isa_flags", nullptr, "list",
-                 FactStatus::NotAvailable, "procfs:/proc/cpuinfo(flags/Features)");
-      }
-    }
-    if (config.enabled(collector, "runtime_isa_flag_count")) {
-      if (flag_count > 0) {
-        add_fact(facts, collector, "runtime_isa_flag_count", flag_count, "count",
-                 FactStatus::Ok, "procfs:/proc/cpuinfo(flags/Features)");
-      } else {
-        add_fact(facts, collector, "runtime_isa_flag_count", nullptr, "count",
-                 FactStatus::NotAvailable, "procfs:/proc/cpuinfo(flags/Features)");
-      }
+    if (!flags.empty()) {
+      add_fact(facts, collector, "runtime_isa_flags", std::move(flags), "list",
+               FactStatus::Ok, "procfs:/proc/cpuinfo(flags/Features)");
+    } else {
+      add_fact(facts, collector, "runtime_isa_flags", nullptr, "list",
+               FactStatus::NotAvailable, "procfs:/proc/cpuinfo(flags/Features)");
     }
   }
 

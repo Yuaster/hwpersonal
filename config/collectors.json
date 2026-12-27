@@ -8,25 +8,12 @@
       "endianness": true
     },
     "cpu_microarch": {
-      "vendor": true,
-      "brand_string": true,
-      "family": true,
-      "model": true,
-      "stepping": true,
-      "microarchitecture": true,
-      "arm_implementer": true,
-      "arm_part": true,
-      "arm_variant": true,
-      "arm_revision": true,
-      "arm_midr": true
+      "microarchitecture": true
     },
     "cpu_cores": {
       "physical_cores": true,
       "logical_cpus": true,
-      "online_cpu_list": true,
-      "possible_cpu_list": true,
-      "present_cpu_list": true,
-      "offline_cpu_list": true
+      "online_cpu_list": true
     },
     "cpu_mapping": {
       "logical_to_physical": true,
@@ -52,9 +39,7 @@
       "numa_cpu_membership": true,
       "numa_cpu_to_node": true,
       "numa_online_nodes": true,
-      "numa_possible_nodes": true,
       "numa_distance_matrix": true,
-      "numa_memory_total_kb": true,
       "numa_memory_total_bytes": true,
       "numa_node_details": true
     },
@@ -91,6 +76,7 @@
       "line_bytes": true
     },
     "isa_x86": {
+      "unsupported": true,
       "sse": true,
       "sse2": true,
       "sse3": true,
@@ -171,6 +157,7 @@
       "avx512_second_fma": true
     },
     "isa_arm": {
+      "unsupported": true,
       "fp": true,
       "asimd": true,
       "evtstrm": true,

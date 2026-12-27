@@ -34,12 +34,15 @@ void print_usage(std::ostream& out) {
       << "  hwpersonal traits [--config PATH] [--facts-file PATH] [--output PATH]\n"
       << "  hwpersonal runtime [--config PATH] [--mode request|timed]\n"
       << "                     [--interval-ms N] [--count N] [--duration-ms N]\n"
-      << "                     [--sample-window-ms N] [--collector NAME]... [--output PATH]\n"
+      << "                     [--sample-window-ms N] [--performance-config PATH]\n"
+      << "                     [--collector NAME]... [--output PATH]\n"
       << "  hwpersonal runtime-traits [--config PATH] [--runtime-file PATH]\n"
-      << "                            [--sample-window-ms N] [--collector NAME]... [--output PATH]\n"
+      << "                            [--sample-window-ms N] [--performance-config PATH]\n"
+      << "                            [--collector NAME]... [--output PATH]\n"
       << "  hwpersonal complete-traits [--config PATH] [--metrics-config PATH]\n"
       << "                             [--facts-file PATH] [--runtime-file PATH]\n"
-      << "                             [--sample-window-ms N] [--output PATH]\n"
+      << "                             [--sample-window-ms N] [--performance-config PATH]\n"
+      << "                             [--output PATH]\n"
       << "  hwpersonal topology [--config PATH] [--facts-file PATH] [--output PATH]\n"
       << "  hwpersonal list-collectors\n"
       << "  hwpersonal runtime --list-collectors\n"
@@ -81,6 +84,8 @@ int run_cli(int argc, char** argv) {
   bool config_path_explicit = false;
   std::string metrics_config_path = "config/metrics.json";
   bool metrics_config_explicit = false;
+  std::string performance_config_path = "config/performance.json";
+  bool performance_config_explicit = false;
   std::string facts_file_path;
   std::string runtime_file_path;
   std::vector<std::string> selected_collectors;
@@ -135,6 +140,14 @@ int run_cli(int argc, char** argv) {
       }
       metrics_config_path = argv[++i];
       metrics_config_explicit = true;
+    } else if (arg == "--performance-config") {
+      if (i + 1 >= argc) {
+        std::cerr << "Missing value for --performance-config\n";
+        print_usage(std::cerr);
+        return 2;
+      }
+      performance_config_path = argv[++i];
+      performance_config_explicit = true;
     } else if (arg == "--facts-file") {
       if (i + 1 >= argc) {
         std::cerr << "Missing value for --facts-file\n";
@@ -249,6 +262,12 @@ int run_cli(int argc, char** argv) {
     std::cerr << "--metrics-config is only supported by the complete-traits command\n";
     return 2;
   }
+  if (performance_config_explicit && command != "runtime" &&
+      command != "runtime-traits" && command != "complete-traits") {
+    std::cerr << "--performance-config is only supported by the runtime, "
+                 "runtime-traits and complete-traits commands\n";
+    return 2;
+  }
   if (!facts_file_path.empty() && command != "traits" && command != "topology" &&
       command != "complete-traits") {
     std::cerr << "--facts-file is only supported by the traits, complete-traits and "
@@ -291,10 +310,17 @@ int run_cli(int argc, char** argv) {
         std::cerr << "Failed to load config: " << metrics_config.last_error() << "\n";
         return 1;
       }
+      PerformanceConfig performance_config;
+      if (!performance_config.load(performance_config_path)) {
+        std::cerr << "Failed to load performance config: "
+                  << performance_config.last_error() << "\n";
+        return 1;
+      }
       RuntimeFactDispatchBus fact_bus(std::move(metrics_config));
       RuntimeDispatchOptions options;
       options.mode = "request";
       options.sample_window_ms = sample_window_ms;
+      options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
       const RuntimeDispatchResult fact_result =
           fact_bus.dispatch(options, selected_collectors);
       if (!fact_result.errors.empty()) {
@@ -378,10 +404,17 @@ int run_cli(int argc, char** argv) {
         std::cerr << "Failed to load config: " << metrics_config.last_error() << "\n";
         return 1;
       }
+      PerformanceConfig performance_config;
+      if (!performance_config.load(performance_config_path)) {
+        std::cerr << "Failed to load performance config: "
+                  << performance_config.last_error() << "\n";
+        return 1;
+      }
       RuntimeFactDispatchBus runtime_bus(std::move(metrics_config));
       RuntimeDispatchOptions options;
       options.mode = "request";
       options.sample_window_ms = sample_window_ms;
+      options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
       const RuntimeDispatchResult runtime_result = runtime_bus.dispatch(options);
       if (!runtime_result.errors.empty()) {
         print_errors(runtime_result.errors);
@@ -476,10 +509,17 @@ int run_cli(int argc, char** argv) {
       }
     }
 
+    PerformanceConfig performance_config;
+    if (!performance_config.load(performance_config_path)) {
+      std::cerr << "Failed to load performance config: "
+                << performance_config.last_error() << "\n";
+      return 1;
+    }
     RuntimeFactDispatchBus bus(std::move(config));
     RuntimeDispatchOptions options;
     options.mode = runtime_mode;
     options.sample_window_ms = sample_window_ms;
+    options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
 
     if (runtime_mode == "request") {
       RuntimeDispatchResult result = bus.dispatch(options, selected_collectors);

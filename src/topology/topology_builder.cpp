@@ -156,9 +156,8 @@ void copy_core_detail(const FactLayer& facts,
     const auto row_key = std::make_tuple(json_int(row, "package"), json_int(row, "die"),
                                          json_int(row, "core"));
     if (row_key != key) continue;
-    for (const char* field : {"threads_per_core", "capacity", "vendor", "microarchitecture",
-                              "core_type", "max_frequency_khz", "base_frequency_mhz",
-                              "arm_midr", "arm_implementer", "arm_part"}) {
+    for (const char* field : {"threads_per_core", "capacity", "microarchitecture",
+                              "core_type", "max_frequency_khz", "base_frequency_mhz"}) {
       const auto it = row.find(field);
       if (it != row.end() && !it->is_null()) {
         attributes[field] = *it;
@@ -505,10 +504,7 @@ TopologyLayer build_topology_layer(const FactLayer& facts,
   copy_fact_value(facts, "smt.smt_active", "smt_active", root_attributes);
   copy_fact_value(facts, "smt.threads_per_core", "threads_per_core", root_attributes);
   copy_fact_value(facts, "core_type.core_types", "core_types", root_attributes);
-  copy_fact_value(facts, "cpu_microarch.vendor", "vendor", root_attributes);
   copy_fact_value(facts, "cpu_microarch.microarchitecture", "microarchitecture",
-                  root_attributes);
-  copy_fact_value(facts, "cpu_microarch.brand_string", "brand_string",
                   root_attributes);
   copy_fact_value(facts, "cpu_mapping.allowed_cpuset", "allowed_cpuset",
                   root_attributes);

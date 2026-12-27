@@ -1,13 +1,13 @@
 {
   "collectors": {
     "cpu_arch": ["isa_architecture", "bit_width", "endianness"],
-    "cpu_microarch": ["vendor", "brand_string", "family", "model", "stepping", "microarchitecture", "arm_implementer", "arm_part", "arm_variant", "arm_revision", "arm_midr"],
-    "cpu_cores": ["physical_cores", "logical_cpus", "online_cpu_list", "possible_cpu_list", "present_cpu_list", "offline_cpu_list"],
+    "cpu_microarch": ["microarchitecture"],
+    "cpu_cores": ["physical_cores", "logical_cpus", "online_cpu_list"],
     "cpu_mapping": ["logical_to_physical", "thread_siblings", "allowed_cpuset", "per_core_details", "topology_summary"],
     "smt": ["smt_active", "threads_per_core"],
     "core_type": ["core_types", "core_type_cpu_lists"],
     "cpu_frequency": ["per_cpu_max_frequency_khz", "base_frequency_mhz"],
-    "numa": ["numa_node_count", "numa_cpu_membership", "numa_cpu_to_node", "numa_online_nodes", "numa_possible_nodes", "numa_distance_matrix", "numa_memory_total_kb", "numa_memory_total_bytes", "numa_node_details"],
+    "numa": ["numa_node_count", "numa_cpu_membership", "numa_cpu_to_node", "numa_online_nodes", "numa_distance_matrix", "numa_memory_total_bytes", "numa_node_details"],
     "cache_l1": ["size_bytes", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
     "cache_l2": ["size_bytes", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],
     "cache_l3": ["total_size_bytes", "instance_count", "size_bytes_per_slice", "ways", "sets", "line_bytes", "shared_cpu_list", "cache_id", "inclusive"],

@@ -25,7 +25,7 @@ int main() {
   const char* required[] = {
       "cpu_virtualization_runtime.allowed_cpu_mask",
       "cpu_quota_runtime.cpu_max",
-      "cpu_isolation_runtime.scheduler_policy",
+      "cpu_isolation_runtime.cpuset_cpus_effective",
       "cpu_utilization_runtime.sample_window_ms",
       "cpu_resctrl_runtime.resctrl_llc_occupancy_bytes",
       "cpu_capability_runtime.xcr0_mask",

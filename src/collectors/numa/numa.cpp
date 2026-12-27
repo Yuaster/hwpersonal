@@ -22,13 +22,11 @@ FactList NumaCollector::run(const CollectionConfig& config) const {
   FactList facts;
   JsonValue membership = JsonValue::object();
   JsonValue distances = JsonValue::object();
-  JsonValue memory_totals_kb = JsonValue::object();
   JsonValue memory_totals_bytes = JsonValue::object();
   JsonValue cpu_to_node = JsonValue::object();
   JsonValue node_details = JsonValue::array();
 
   const auto online_nodes = platform::linux::read_numa_online_nodes();
-  const auto possible_nodes = platform::linux::read_numa_possible_nodes();
   const auto nodes = platform::linux::read_numa_nodes();
 
   for (const auto& info : nodes) {
@@ -45,7 +43,6 @@ FactList NumaCollector::run(const CollectionConfig& config) const {
     }
     if (info.memory.total_bytes >= 0) {
       const long long total_kb = info.memory.total_bytes / 1024LL;
-      memory_totals_kb[entry] = total_kb;
       memory_totals_bytes[entry] = info.memory.total_bytes;
       details["memory_total_kb"] = total_kb;
       details["memory_total_bytes"] = info.memory.total_bytes;
@@ -95,23 +92,12 @@ FactList NumaCollector::run(const CollectionConfig& config) const {
              online_nodes.empty() ? FactStatus::NotAvailable : FactStatus::Ok,
              "sysfs:/sys/devices/system/node/online");
   }
-  if (config.enabled("numa", "numa_possible_nodes")) {
-    add_fact(facts, "numa", "numa_possible_nodes", int_vector_to_json(possible_nodes),
-             "list",
-             possible_nodes.empty() ? FactStatus::NotAvailable : FactStatus::Ok,
-             "sysfs:/sys/devices/system/node/possible");
-  }
   const bool has_distances = !distances.empty();
-  const bool has_memory_totals = !memory_totals_kb.empty();
+  const bool has_memory_totals = !memory_totals_bytes.empty();
   if (config.enabled("numa", "numa_distance_matrix")) {
     add_fact(facts, "numa", "numa_distance_matrix", std::move(distances), "table",
              has_distances ? FactStatus::Ok : FactStatus::NotAvailable,
              "sysfs:/sys/devices/system/node/node*/distance");
-  }
-  if (config.enabled("numa", "numa_memory_total_kb")) {
-    add_fact(facts, "numa", "numa_memory_total_kb", std::move(memory_totals_kb), "kb",
-             has_memory_totals ? FactStatus::Ok : FactStatus::NotAvailable,
-             "sysfs:/sys/devices/system/node/node*/meminfo");
   }
   if (config.enabled("numa", "numa_memory_total_bytes")) {
     add_fact(facts, "numa", "numa_memory_total_bytes",

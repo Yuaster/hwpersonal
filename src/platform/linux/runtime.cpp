@@ -222,38 +222,6 @@ std::optional<LoadAverageSample> read_loadavg() {
   return sample;
 }
 
-std::optional<SelfProcessStat> read_self_process_stat() {
-  std::ifstream in("/proc/self/stat");
-  if (!in) {
-    return std::nullopt;
-  }
-  std::string line;
-  std::getline(in, line);
-  const auto close = line.find_last_of(')');
-  if (close == std::string::npos) {
-    return std::nullopt;
-  }
-  std::istringstream rest(line.substr(close + 1));
-  std::vector<std::string> fields;
-  std::string token;
-  while (rest >> token) {
-    fields.push_back(token);
-  }
-  // fields[0] is state (field 3); utime/stime are fields 14 and 15.
-  if (fields.size() <= 12) {
-    return std::nullopt;
-  }
-  const auto utime = parse_ll(fields[11]);
-  const auto stime = parse_ll(fields[12]);
-  if (!utime || !stime) {
-    return std::nullopt;
-  }
-  SelfProcessStat result;
-  result.utime_ticks = *utime;
-  result.stime_ticks = *stime;
-  return result;
-}
-
 std::optional<std::string> cgroup_v2_dir() {
   const std::string root = "/sys/fs/cgroup";
   const auto text = read_text_file("/proc/self/cgroup");
@@ -382,48 +350,6 @@ std::vector<int> read_nohz_full_cpus() {
 }
 
 
-std::optional<SchedulerInfo> read_self_scheduler_info() {
-  const int policy = sched_getscheduler(0);
-  if (policy < 0) {
-    return std::nullopt;
-  }
-  SchedulerInfo info;
-  switch (policy) {
-    case SCHED_OTHER:
-      info.policy = "OTHER";
-      break;
-    case SCHED_BATCH:
-      info.policy = "BATCH";
-      break;
-    case SCHED_IDLE:
-      info.policy = "IDLE";
-      break;
-    case SCHED_FIFO:
-      info.policy = "FIFO";
-      break;
-    case SCHED_RR:
-      info.policy = "RR";
-      break;
-#ifdef SCHED_DEADLINE
-    case SCHED_DEADLINE:
-      info.policy = "DEADLINE";
-      break;
-#endif
-    default:
-      info.policy = "UNKNOWN";
-      break;
-  }
-  sched_param param {};
-  if (sched_getparam(0, &param) == 0) {
-    info.priority = param.sched_priority;
-  }
-  errno = 0;
-  const int nice_value = getpriority(PRIO_PROCESS, 0);
-  if (errno == 0) {
-    info.nice = nice_value;
-  }
-  return info;
-}
 
 
 

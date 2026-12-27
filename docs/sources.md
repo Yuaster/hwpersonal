@@ -119,7 +119,7 @@
 - `src/impl_x86__base_implementation.inl` 的 `GetX86Microarchitecture()`；
 - `include/cpuinfo_x86.h` 的 vendor 字符串和微架构枚举集合。
 
-适配内容：从 CPUID 读取 vendor/family/model/stepping/brand string，将上游枚举返回值映射为本项目小写字符串标识（如 `intel_skylake`、`amd_zen4`、`zhaoxin_lujiazui`），未知返回 `unknown`。
+适配内容：从 CPUID 读取 vendor/family/model/stepping/brand string，将上游枚举返回值映射为本项目小写字符串标识（如 `intel_skylake`、`amd_zen4`、`zhaoxin_lujiazui`），未知返回 `unknown`；这些原始身份字段用于内部推导 `microarchitecture`。
 
 ### 2.8 `src/platform/arm64/cpu_identity.cpp`
 
@@ -134,8 +134,8 @@
 复用来源：
 
 - `read_allowed_cpus()` 位于 `src/platform/linux/affinity.cpp`，适配自 `hwloc 2.16.0 hwloc/topology-linux.c` 的 `hwloc_linux_find_kernel_nr_cpus()` 和 `hwloc_linux_get_tid_cpubind()`（BSD-3-Clause），保留动态 CPU set 分配、`sched_getaffinity()` 和 `/proc/self/status` 回退；静态 `cpu_mapping` 与动态 `cpu_virtualization_runtime`/`cpu_isolation_runtime` 共用该读取函数，避免各自复制 hwloc 逻辑；
-- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、当前进程 stat、cgroup v2 CPU 接口、isolated/nohz_full、scheduler 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 `/proc/cpuinfo` 解析（供运行时 ISA 能力采集复用），`runtime_devices.cpp` 负责 resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
-- Linux kernel procfs/sysfs/cgroup v2 接口说明：`/proc/stat`、`/proc/pressure/cpu`、`/proc/loadavg`、`/proc/self/stat`、`/proc/self/cgroup`、`/sys/fs/cgroup/.../{cpu.max,cpu.weight,cpu.stat,cpuset.cpus.effective}`、`/sys/devices/system/cpu/isolated`/`nohz_full`/`smt/active`，以及 `sched_getscheduler`/`sched_getparam`/`getpriority` 系统调用；其余 CPU 动态读取的 node_exporter 来源见 2.11；
+- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、cgroup v2 CPU 接口、isolated/nohz_full、SMT 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 `/proc/cpuinfo` 解析（供运行时 ISA 能力采集复用），`runtime_devices.cpp` 负责 resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
+- Linux kernel procfs/sysfs/cgroup v2 接口说明：`/proc/stat`、`/proc/pressure/cpu`、`/proc/loadavg`、`/proc/self/cgroup`、`/sys/fs/cgroup/.../{cpu.max,cpu.weight,cpu.stat,cpuset.cpus.effective}`、`/sys/devices/system/cpu/isolated`/`nohz_full`/`smt/active`；其余 CPU 动态读取的 node_exporter 来源见 2.11；
 - CPU list/cpumask、sysfs 文本读取等公共解析复用本项目 `src/platform/linux/sysfs.cpp` 中已适配自 `hwloc`/`cpuinfo` 的实现。
 
 动态 collector 文件：
@@ -162,12 +162,10 @@
 
 上游版本为 `prometheus/node_exporter` commit `c6e43ff0230c20abfd84f2b5d92adb8eea4b5c88`（Apache-2.0），参考源码位于 `/home/user/node_exporter/collector/`；许可证原文为 `docs/licenses/node-exporter-LICENSE`。移植时保留 Linux procfs/sysfs 路径、字段解析顺序和 Prometheus 指标语义，将 Go 的 `procfs/sysfs` 读取逻辑改为本项目现有的 C++ 文本读取与 JSON fact 组装；`cpu_linux.go`、`pressure_linux.go` 等文件头部版权说明同步保留在对应 C++ 文件头。为便于维护，平台读取实现按职责拆分在 `src/platform/linux/runtime.cpp`（core/procfs/cgroup/affinity 之外的基础运行时）、`runtime_cpu.cpp`（cpuinfo）、`runtime_devices.cpp`（resctrl），共享内部解析在 `runtime_internal.hpp`。
 
-以下与 LLM 推理硬件画像/推理决策关联度低的 collector 已按项目范围移除：`cpu_interrupts_runtime`、`cpu_softirqs_runtime`、`cpu_softnet_runtime`、`cpu_frequency_runtime`、`cpu_thermal_runtime`、`cpu_rapl_runtime`、`cpu_schedstat_runtime`、`cpu_stat_runtime`、`cpu_vulnerabilities_runtime`、`cpu_info_runtime`；对应的 `runtime_interrupts.cpp`、`runtime_softirqs.cpp`、`runtime_softnet.cpp`、`runtime_frequency.cpp`、`runtime_thermal.cpp`、`runtime_rapl.cpp`、`runtime_schedstat.cpp`、`runtime_stat.cpp`、`runtime_vulnerabilities.cpp`、`runtime_cpu_info.cpp` 及其 trait 实现已删除。静态 `cache_l1i`（指令缓存）与推理数据缓存决策关联度低，也一并移除。
-
 | node_exporter collector/文件 | 本项目实现 | 移植内容与指标映射 |
 |---|---|---|
-| `cpu_linux.go`（`/proc/stat` CPU 时间、guest、online、isolated） | `src/collectors/cpu_cores/runtime_utilization.cpp`、`src/collectors/cpu_mapping/runtime_isolation.cpp`、`src/platform/linux/runtime.cpp` | 保留 per-CPU 时间累计值（`user`/`nice`/`system`/`idle`/`iowait`/`irq`/`softirq`/`steal`）及换算为秒的规则，输出 `cpu_seconds_total`、`cpu_guest_seconds_total`、`cpu_online`、`cpu_isolated`；`cpu_online` 与上游一致，仅在 `cpu0/online` 存在时输出 |
-| `pressure_linux.go` | `src/collectors/cpu_cores/runtime_quota.cpp`、`src/platform/linux/runtime.cpp` | 保留 `/proc/pressure/cpu` 解析及 `PSI` 语义；在已有 `psi_*` 指标外补充 node_exporter 的 `pressure_cpu_waiting_seconds_total`（`some.total` 微秒转秒） |
+| `cpu_linux.go`（`/proc/stat` CPU 时间、online、isolated） | `src/collectors/cpu_cores/runtime_utilization.cpp`、`src/collectors/cpu_mapping/runtime_isolation.cpp`、`src/platform/linux/runtime.cpp` | 保留 per-CPU 时间累计值（`user`/`nice`/`system`/`idle`/`iowait`/`irq`/`softirq`/`steal`）及换算为秒的规则，输出 `cpu_seconds_total`、`cpu_online`、`isolated_cpus`/`nohz_full_cpus`；`cpu_online` 与上游一致，仅在 `cpu0/online` 存在时输出 |
+| `pressure_linux.go` | `src/collectors/cpu_cores/runtime_quota.cpp`、`src/platform/linux/runtime.cpp` | 保留 `/proc/pressure/cpu` 解析及 `PSI` 语义，输出 `psi_some_avg10/60/300`、`psi_full_avg10/60/300` |
 | `resctrl_linux.go` + `procfs/resctrlfs/mon_data.go` | `src/collectors/cache_l3/runtime_resctrl.cpp`、`src/platform/linux/runtime_devices.cpp` | 保留 `/sys/fs/resctrl/mon_data/mon_<resource>_<id>` 解析，仅输出 `L3`，domain id 去除前导零；读取 `mbm_total_bytes`、`mbm_local_bytes`、`llc_occupancy`，输出 `resctrl_memory_bandwidth_bytes_total`、`resctrl_llc_occupancy_bytes` |
 
 当前保留的 node_exporter 相关 Linux collector 包括 `cpu` 的时间/online/isolated 部分、`pressure` 的 CPU 部分、`resctrl`；`loadavg` 的 `load1/5/15` 语义对应本项目已有的 `loadavg_1m/5m/15m`。
@@ -180,7 +178,7 @@
 
 | numactl/libnuma 来源 | 本项目实现 | 移植内容 |
 |---|---|---|
-| `libnuma.c` `set_configured_nodes()`、`set_possible_max_node()`、`numa_node_to_cpus_v2()`、`numa_node_of_cpu()` | `src/platform/linux/numa.cpp` `read_numa_online_nodes()`、`read_numa_possible_nodes()`、`read_numa_nodes()`；`src/collectors/numa/numa.cpp` | 保留 `/sys/devices/system/node/online`/`possible`/`nodeN` 枚举、`nodeN/cpumap` 优先与 `cpulist` fallback、memory-only 节点容错；新增 `numa_cpu_to_node` 逐 CPU 反查 |
+| `libnuma.c` `set_configured_nodes()`、`set_possible_max_node()`、`numa_node_to_cpus_v2()`、`numa_node_of_cpu()` | `src/platform/linux/numa.cpp` `read_numa_online_nodes()`、`read_numa_nodes()`；`src/collectors/numa/numa.cpp` | 保留 `/sys/devices/system/node/online`/`nodeN` 枚举、`nodeN/cpumap` 优先与 `cpulist` fallback、memory-only 节点容错；新增 `numa_cpu_to_node` 逐 CPU 反查 |
 | `libnuma.c` `numa_node_size64()`、`set_task_constraints()` | `src/platform/linux/numa.cpp` `read_numa_nodes()`；`src/collectors/numa/numa.cpp`、`src/collectors/numa/runtime_numa.cpp` | 解析 `nodeN/meminfo` 的 `MemTotal`/`MemFree`/`MemUsed`，kB 转 bytes；静态输出 `numa_memory_total_bytes`，运行时输出 `numa_node_memory_bytes` |
 | `libnuma.c` `numa_get_mempolicy`/`numa_get_mems_allowed`/`numa_preferred`/`numa_get_interleave_node`、`numaif.h` | `src/platform/linux/numa.cpp` `read_numa_policy()`、`read_numa_mems_allowed()`；`src/collectors/numa/runtime_numa.cpp` | 使用 `SYS_get_mempolicy` + 动态 nodemask 大小循环查询当前 policy mode/nodemask、preferred/interleave node、`MPOL_F_MEMS_ALLOWED`；`Mems_allowed_list` fallback；映射 `default/preferred/bind/interleave/local/preferred_many/weighted_interleave` |
 | `libnuma.c` `numa_get_run_node_mask_v2()` | `src/platform/linux/numa.cpp` `read_numa_run_node_mask()` | 将 `sched_getaffinity` 可见 CPU 与各节点 `cpumap` 求交，输出当前进程可运行节点集合 |

@@ -130,7 +130,6 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         {
           const auto identity = platform::x86::read_cpu_identity();
           if (identity.supported) {
-            row["vendor"] = identity.vendor;
             row["microarchitecture"] = identity.microarchitecture;
           }
         }
@@ -139,11 +138,7 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
           const int cpu = group.logical_cpus.empty() ? 0 : group.logical_cpus.front();
           const auto identity = platform::arm64::read_cpu_identity(cpu);
           if (identity.supported) {
-            row["vendor"] = identity.vendor;
             row["microarchitecture"] = identity.microarchitecture;
-            row["arm_midr"] = identity.midr;
-            row["arm_implementer"] = identity.implementer;
-            row["arm_part"] = identity.part;
           }
         }
 #endif

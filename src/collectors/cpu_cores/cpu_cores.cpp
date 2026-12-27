@@ -62,9 +62,6 @@ FactList CpuCoresCollector::run(const CollectionConfig& config) const {
   };
 
   add_cpu_list("online_cpu_list", "/sys/devices/system/cpu/online");
-  add_cpu_list("possible_cpu_list", "/sys/devices/system/cpu/possible");
-  add_cpu_list("present_cpu_list", "/sys/devices/system/cpu/present");
-  add_cpu_list("offline_cpu_list", "/sys/devices/system/cpu/offline");
   return facts;
 }
 

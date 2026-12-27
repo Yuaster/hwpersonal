@@ -12,11 +12,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  *
- * Runtime scheduling/isolation CPU facts: cgroup cpuset, isolated/nohz_full
- * lists, current process scheduler policy/priority/nice and SMT state from
- * Linux procfs/sysfs and sched_* system calls. cpu_isolated is adapted from
- * prometheus/node_exporter collector/cpu_linux.go (Apache-2.0; see
- * docs/licenses/node-exporter-LICENSE).
+ * Runtime isolation CPU facts: cgroup cpuset, isolated/nohz_full lists and
+ * SMT state from Linux procfs/sysfs.
  */
 
 #include "hwpersonal/runtime_collectors.hpp"
@@ -81,57 +78,6 @@ FactList CpuIsolationRuntimeCollector::run(
             : "procfs:/proc/cmdline(nohz_full)";
     add_fact(facts, collector, "nohz_full_cpus", int_vector_to_json(cpus), "list",
              FactStatus::Ok, source);
-  }
-
-  if (config.enabled(collector, "cpu_isolated")) {
-    const auto isolated = platform::linux::read_isolated_cpus();
-    const auto online = platform::linux::online_cpus();
-    JsonValue values = JsonValue::object();
-    const bool has_isolated_source =
-        platform::linux::path_exists("/sys/devices/system/cpu/isolated") ||
-        !isolated.empty();
-    if (has_isolated_source) {
-      for (int cpu : online) {
-        values["cpu" + std::to_string(cpu)] =
-            std::find(isolated.begin(), isolated.end(), cpu) != isolated.end();
-      }
-    }
-    if (!values.empty()) {
-      add_fact(facts, collector, "cpu_isolated", std::move(values), "table",
-               FactStatus::Ok, "sysfs:/sys/devices/system/cpu/isolated");
-    } else {
-      add_fact(facts, collector, "cpu_isolated", nullptr, "table",
-               FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/isolated");
-    }
-  }
-
-  const auto scheduler = platform::linux::read_self_scheduler_info();
-  if (config.enabled(collector, "scheduler_policy")) {
-    if (scheduler) {
-      add_fact(facts, collector, "scheduler_policy", scheduler->policy, "enum",
-               FactStatus::Ok, "sched_getscheduler(0)");
-    } else {
-      add_fact(facts, collector, "scheduler_policy", nullptr, "enum",
-               FactStatus::NotAvailable, "sched_getscheduler(0)");
-    }
-  }
-  if (config.enabled(collector, "scheduler_priority")) {
-    if (scheduler) {
-      add_fact(facts, collector, "scheduler_priority", scheduler->priority, "count",
-               FactStatus::Ok, "sched_getparam(0)");
-    } else {
-      add_fact(facts, collector, "scheduler_priority", nullptr, "count",
-               FactStatus::NotAvailable, "sched_getparam(0)");
-    }
-  }
-  if (config.enabled(collector, "nice")) {
-    if (scheduler) {
-      add_fact(facts, collector, "nice", scheduler->nice, "count", FactStatus::Ok,
-               "getpriority(PRIO_PROCESS,0)");
-    } else {
-      add_fact(facts, collector, "nice", nullptr, "count", FactStatus::NotAvailable,
-               "getpriority(PRIO_PROCESS,0)");
-    }
   }
 
   if (config.enabled(collector, "smt_active")) {

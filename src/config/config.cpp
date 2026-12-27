@@ -105,4 +105,59 @@ bool CollectionConfig::collector_enabled(const std::string& collector) const {
   return false;
 }
 
+bool PerformanceConfig::fail(std::string message) {
+  last_error_ = std::move(message);
+  return false;
+}
+
+bool PerformanceConfig::load(const std::string& path) {
+  last_error_.clear();
+  std::ifstream in(path);
+  if (!in) {
+    return fail("cannot open performance config file: " + path);
+  }
+
+  nlohmann::json root;
+  try {
+    in >> root;
+  } catch (const nlohmann::json::exception& ex) {
+    return fail(std::string("invalid JSON in ") + path + ": " + ex.what());
+  }
+  if (!root.is_object()) {
+    return fail("performance config root must be a JSON object");
+  }
+  for (auto it = root.begin(); it != root.end(); ++it) {
+    if (it.key() != "version" && it.key() != "core_to_core_latency") {
+      return fail("unknown top-level performance config key: " + it.key());
+    }
+  }
+  if (const auto it = root.find("version"); it != root.end() && !it->is_string()) {
+    return fail("performance config 'version' must be a string");
+  }
+
+  int max_cpus = 16;
+  if (const auto it = root.find("core_to_core_latency"); it != root.end()) {
+    if (!it->is_object()) {
+      return fail("performance config 'core_to_core_latency' must be an object");
+    }
+    for (auto field = it->begin(); field != it->end(); ++field) {
+      if (field.key() != "max_cpus") {
+        return fail("unknown core_to_core_latency config key: " + field.key());
+      }
+    }
+    if (const auto max_it = it->find("max_cpus"); max_it != it->end()) {
+      if (!max_it->is_number_integer()) {
+        return fail("core_to_core_latency.max_cpus must be an integer");
+      }
+      max_cpus = max_it->get<int>();
+      if (max_cpus < 2) {
+        return fail("core_to_core_latency.max_cpus must be >= 2");
+      }
+    }
+  }
+
+  core_to_core_max_cpus_ = max_cpus;
+  return true;
+}
+
 }  // namespace hwpersonal

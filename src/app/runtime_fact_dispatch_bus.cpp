@@ -100,6 +100,7 @@ RuntimeDispatchResult RuntimeFactDispatchBus::dispatch(
   RuntimeCollectionContext context;
   context.mode = options.mode;
   context.sample_window_ms = options.sample_window_ms;
+  context.core_to_core_max_cpus = options.core_to_core_max_cpus;
   context.sample_cache =
       std::make_shared<platform::linux::RuntimeSampleCache>(options.sample_window_ms);
 
