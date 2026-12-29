@@ -760,7 +760,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - CMake 构建通过并启用 `-Wall -Wextra`，不依赖硬件采集项目；
 - 当前 WSL x86_64 环境 CTest 31 项全部通过；
 - AArch64 已提供交叉工具链文件，但本机缺少 `aarch64-linux-gnu-g++`，尚未完成真实 AArch64 编译/运行验证；
-- 当前工作区改动尚未提交 Git。
+- 当前实现已提交至 Git。
 
 后续建议顺序：
 
@@ -768,3 +768,9 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 2. 增加基于 fixture 的字段完整性、状态和配置开关测试；
 3. 实现 facts 合并、归一化与校验，再实现 `src/traits/` 聚合层；
 4. 补充缓存容量/共享域一致性检查、异构核与频率场景的测试数据。
+
+## 8. 许可证
+
+除第三方代码继续保留其原始版权与许可证外，本项目采用 **GPL-3.0-or-later**（GNU General Public License version 3 or later）开源，完整许可证文本见仓库根目录 [`LICENSE`](LICENSE)。
+
+第三方来源、版本与许可证记录见 [`docs/sources.md`](docs/sources.md)，原始许可证文件保存在 [`docs/licenses/`](docs/licenses/)。
