@@ -38,6 +38,9 @@ int main() {
       "cpu_capability_runtime",
       "cpu_performance_runtime",
       "numa_runtime",
+      "disk_io_runtime",
+      "disk_space_runtime",
+      "disk_health_runtime",
   };
   for (const char* key : required_traits) {
     if (!result.traits.data.contains(key)) {

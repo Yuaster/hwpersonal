@@ -39,6 +39,12 @@ int main() {
   if (topology_result.topology.root.memory_children.empty()) {
     return 7;
   }
+  const auto* disk_devices = facts_result.facts.find("disk_devices.devices");
+  if (disk_devices != nullptr && disk_devices->status == hwpersonal::FactStatus::Ok &&
+      disk_devices->value.is_array() && !disk_devices->value.empty() &&
+      topology_result.topology.root.storage_children.empty()) {
+    return 11;
+  }
 
   nlohmann::json parsed;
   try {

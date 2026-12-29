@@ -2,5 +2,16 @@
   "version": "0.1",
   "core_to_core_latency": {
     "max_cpus": 16
+  },
+  "multithread": {
+    "thread_counts": [1, 2, 4, 8, 16],
+    "duration_ms": 10,
+    "placement": "core_first"
+  },
+  "disk_benchmark": {
+    "directory": "/var/tmp",
+    "file_size_bytes": 16777216,
+    "duration_ms": 200,
+    "allow_write": false
   }
 }

@@ -17,6 +17,13 @@ struct RuntimeCollectionContext {
   std::string mode = "request";
   long long sample_window_ms = 100;
   int core_to_core_max_cpus = 16;
+  std::vector<int> multithread_thread_counts = {1, 2, 4, 8, 16};
+  int multithread_duration_ms = 10;
+  std::string multithread_placement = "core_first";
+  std::string disk_benchmark_directory = "/var/tmp";
+  long long disk_benchmark_file_size_bytes = 16LL * 1024LL * 1024LL;
+  int disk_benchmark_duration_ms = 200;
+  bool disk_benchmark_allow_write = false;
   std::shared_ptr<platform::linux::RuntimeSampleCache> sample_cache;
 };
 
@@ -89,6 +96,34 @@ class CpuCapabilityRuntimeCollector final : public RuntimeCollectorBase {
 class CpuPerformanceRuntimeCollector final : public RuntimeCollectorBase {
  public:
   CpuPerformanceRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class DiskIoRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  DiskIoRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class DiskSpaceRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  DiskSpaceRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class DiskHealthRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  DiskHealthRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class DiskPerformanceRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  DiskPerformanceRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
 };

@@ -37,6 +37,10 @@
         "memory_children": {
           "type": "array",
           "items": { "$ref": "#/$defs/topologyObject" }
+        },
+        "storage_children": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/topologyObject" }
         }
       }
     }

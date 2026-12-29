@@ -9,6 +9,7 @@
 
 #include "hwpersonal/platform/arm64/cpu_identity.hpp"
 #include "hwpersonal/platform/linux/affinity.hpp"
+#include "hwpersonal/platform/linux/numa.hpp"
 #include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/platform/x86/cpu_identity.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
@@ -72,6 +73,68 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
     } else {
       add_fact(facts, "cpu_mapping", "allowed_cpuset", nullptr, "list",
                FactStatus::NotAvailable, "sched_getaffinity(0)", "effective");
+    }
+  }
+
+  if (config.enabled("cpu_mapping", "allowed_topology_summary")) {
+    const auto allowed_cpus = platform::linux::read_allowed_cpus();
+    const std::set<int> allowed_set(allowed_cpus.begin(), allowed_cpus.end());
+    if (allowed_cpus.empty() || entries.empty()) {
+      add_fact(facts, "cpu_mapping", "allowed_topology_summary", nullptr, "table",
+               FactStatus::NotAvailable,
+               "sched_getaffinity(0),sysfs:/sys/devices/system/cpu/cpu*/topology",
+               "effective");
+    } else {
+      std::map<std::tuple<int, int, int>, int> core_threads;
+      std::set<int> packages;
+      std::set<std::pair<int, int>> die_pairs;
+      std::set<std::pair<int, int>> cluster_pairs;
+      for (const auto& entry : entries) {
+        if (allowed_set.find(entry.cpu) == allowed_set.end()) continue;
+        ++core_threads[{entry.package, entry.die, entry.core}];
+        if (entry.package >= 0) {
+          packages.insert(entry.package);
+          if (entry.die >= 0) die_pairs.insert({entry.package, entry.die});
+          if (entry.cluster >= 0) cluster_pairs.insert({entry.package, entry.cluster});
+        }
+      }
+      if (core_threads.empty()) {
+        add_fact(facts, "cpu_mapping", "allowed_topology_summary", nullptr, "table",
+                 FactStatus::NotAvailable,
+                 "sched_getaffinity(0),sysfs:/sys/devices/system/cpu/cpu*/topology",
+                 "effective");
+      } else {
+        int max_threads_per_core = 0;
+        for (const auto& [key, count] : core_threads) {
+          (void)key;
+          max_threads_per_core = std::max(max_threads_per_core, count);
+        }
+        JsonValue summary = JsonValue::object();
+        summary["logical_cpus"] = static_cast<int>(allowed_cpus.size());
+        summary["physical_cores"] = static_cast<int>(core_threads.size());
+        summary["max_threads_per_core"] = max_threads_per_core;
+        summary["package_count"] = static_cast<int>(packages.size());
+        summary["die_count"] = static_cast<int>(die_pairs.size());
+        summary["cluster_count"] = static_cast<int>(cluster_pairs.size());
+
+        const auto nodes = platform::linux::read_numa_nodes();
+        if (!nodes.empty()) {
+          std::vector<int> allowed_nodes;
+          for (const auto& node : nodes) {
+            const bool has_allowed = std::any_of(
+                node.cpus.begin(), node.cpus.end(),
+                [&](int cpu) { return allowed_set.find(cpu) != allowed_set.end(); });
+            if (has_allowed) allowed_nodes.push_back(node.node);
+          }
+          summary["numa_node_count"] = static_cast<int>(allowed_nodes.size());
+          summary["numa_nodes"] = int_vector_to_json(allowed_nodes);
+        }
+        add_fact(facts, "cpu_mapping", "allowed_topology_summary", std::move(summary),
+                 "table", FactStatus::Ok,
+                 "sched_getaffinity(0),sysfs:/sys/devices/system/cpu/cpu*/topology,"
+                 "sysfs:/sys/devices/system/node/node*/cpulist",
+                 "effective");
+      }
     }
   }
 

@@ -22,6 +22,10 @@ void append_cpu_mapping(const FactLayer& facts, JsonValue& out) {
   if (const auto* value = trait_fact_value(facts, "cpu_mapping.topology_summary")) {
     mapping["topology_summary"] = *value;
   }
+  if (const auto* value =
+          trait_fact_value(facts, "cpu_mapping.allowed_topology_summary")) {
+    mapping["allowed_topology_summary"] = *value;
+  }
   if (!mapping.empty()) {
     out["cpu_mapping"] = std::move(mapping);
   }

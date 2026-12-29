@@ -26,6 +26,7 @@ const std::vector<TraitsFeatureEntry>& registered_traits_features() {
       {"isa_x86", traits::append_isa_x86},
       {"isa_arm", traits::append_isa_arm},
       {"cpu_capability", traits::append_cpu_capability},
+      {"disk_devices", traits::append_disk_devices},
   };
   return features;
 }

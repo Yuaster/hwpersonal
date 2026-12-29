@@ -2,6 +2,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 namespace hwpersonal {
 
@@ -28,12 +29,32 @@ class PerformanceConfig {
  public:
   bool load(const std::string& path);
   int core_to_core_max_cpus() const { return core_to_core_max_cpus_; }
+  const std::vector<int>& multithread_thread_counts() const {
+    return multithread_thread_counts_;
+  }
+  int multithread_duration_ms() const { return multithread_duration_ms_; }
+  const std::string& multithread_placement() const { return multithread_placement_; }
+  const std::string& disk_benchmark_directory() const {
+    return disk_benchmark_directory_;
+  }
+  long long disk_benchmark_file_size_bytes() const {
+    return disk_benchmark_file_size_bytes_;
+  }
+  int disk_benchmark_duration_ms() const { return disk_benchmark_duration_ms_; }
+  bool disk_benchmark_allow_write() const { return disk_benchmark_allow_write_; }
   const std::string& last_error() const { return last_error_; }
 
  private:
   bool fail(std::string message);
 
   int core_to_core_max_cpus_ = 16;
+  std::vector<int> multithread_thread_counts_ = {1, 2, 4, 8, 16};
+  int multithread_duration_ms_ = 10;
+  std::string multithread_placement_ = "core_first";
+  std::string disk_benchmark_directory_ = "/var/tmp";
+  long long disk_benchmark_file_size_bytes_ = 16LL * 1024LL * 1024LL;
+  int disk_benchmark_duration_ms_ = 200;
+  bool disk_benchmark_allow_write_ = false;
   std::string last_error_;
 };
 

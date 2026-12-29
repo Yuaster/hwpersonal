@@ -64,7 +64,7 @@ int main() {
   }
   const char* required_static[] = {
       "cpu_arch", "cpu_cores", "cache_l3", "cpu_mapping", "numa",
-      "cpu_capability",
+      "cpu_capability", "disk_devices",
   };
   for (const char* key : required_static) {
     if (!result.traits.data.contains(key)) {
@@ -74,7 +74,8 @@ int main() {
   const char* required_runtime[] = {
       "cpu_virtualization_runtime", "cpu_utilization_runtime",
       "cpu_capability_runtime", "cpu_performance_runtime",
-      "numa_runtime",
+      "numa_runtime", "disk_io_runtime", "disk_space_runtime",
+      "disk_health_runtime",
   };
   for (const char* key : required_runtime) {
     if (!result.traits.data.contains(key)) {

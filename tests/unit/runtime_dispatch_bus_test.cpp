@@ -19,7 +19,7 @@ int main() {
   if (!result.errors.empty() || !result.validation_errors.empty()) {
     return 2;
   }
-  if (result.scheduled_collectors.size() != 8) {
+  if (result.scheduled_collectors.size() != 11) {
     return 3;
   }
   const char* required[] = {
@@ -30,7 +30,14 @@ int main() {
       "cpu_resctrl_runtime.resctrl_llc_occupancy_bytes",
       "cpu_capability_runtime.xcr0_mask",
       "cpu_performance_runtime.sustained_gflops_fp64",
+      "cpu_performance_runtime.multithread_measurement_context",
+      "cpu_performance_runtime.multithread_placement",
+      "cpu_performance_runtime.multithread_smt_scaling",
       "numa_runtime.numa_policy_mode",
+      "disk_io_runtime.disk_io_counters",
+      "disk_io_runtime.io_pressure",
+      "disk_space_runtime.filesystems",
+      "disk_health_runtime.disk_health",
   };
   for (const char* path : required) {
     if (result.snapshot.facts.find(path) == nullptr) {

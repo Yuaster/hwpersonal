@@ -35,6 +35,7 @@ set(HWPERSONAL_SOURCES
     src/platform/linux/runtime.cpp
     src/platform/linux/runtime_cpu.cpp
     src/platform/linux/runtime_devices.cpp
+    src/platform/linux/storage.cpp
     src/platform/x86/cpuid.cpp
     src/platform/x86/cpuid_cache.cpp
     src/platform/x86/cpuid_topology.cpp
@@ -63,6 +64,11 @@ set(HWPERSONAL_SOURCES
     src/collectors/cache_other/cache_other.cpp
     src/collectors/isa_x86/isa_x86.cpp
     src/collectors/isa_arm/isa_arm.cpp
+    src/collectors/disk_devices/disk_devices.cpp
+    src/collectors/disk_io/runtime_disk_io.cpp
+    src/collectors/disk_space/runtime_disk_space.cpp
+    src/collectors/disk_health/runtime_disk_health.cpp
+    src/collectors/disk_performance/runtime_disk_benchmark.cpp
     src/traits/traits_builder.cpp
     src/traits/cpu_arch/cpu_arch.cpp
     src/traits/cpu_microarch/cpu_microarch.cpp
@@ -87,6 +93,11 @@ set(HWPERSONAL_SOURCES
     src/traits/cpu_performance/runtime_benchmark.cpp
     src/traits/numa/runtime_numa.cpp
     src/traits/cpu_capability/cpu_capability.cpp
+    src/traits/disk_devices/disk_devices.cpp
+    src/traits/disk_io/runtime_disk_io.cpp
+    src/traits/disk_space/runtime_disk_space.cpp
+    src/traits/disk_health/runtime_disk_health.cpp
+    src/traits/disk_performance/runtime_disk_performance.cpp
     src/traits/combined_cpu/combined_cpu.cpp
 )
 
@@ -122,6 +133,7 @@ set(HWPERSONAL_TEST_COLLECTORS
     cache_l2
     cache_l3
     cache_other
+    disk_devices
 )
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")

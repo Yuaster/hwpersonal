@@ -321,6 +321,16 @@ int run_cli(int argc, char** argv) {
       options.mode = "request";
       options.sample_window_ms = sample_window_ms;
       options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
+      options.multithread_thread_counts =
+          performance_config.multithread_thread_counts();
+      options.multithread_duration_ms =
+          performance_config.multithread_duration_ms();
+      options.multithread_placement = performance_config.multithread_placement();
+      options.disk_benchmark_directory = performance_config.disk_benchmark_directory();
+      options.disk_benchmark_file_size_bytes =
+          performance_config.disk_benchmark_file_size_bytes();
+      options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
+      options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
       const RuntimeDispatchResult fact_result =
           fact_bus.dispatch(options, selected_collectors);
       if (!fact_result.errors.empty()) {
@@ -415,6 +425,16 @@ int run_cli(int argc, char** argv) {
       options.mode = "request";
       options.sample_window_ms = sample_window_ms;
       options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
+      options.multithread_thread_counts =
+          performance_config.multithread_thread_counts();
+      options.multithread_duration_ms =
+          performance_config.multithread_duration_ms();
+      options.multithread_placement = performance_config.multithread_placement();
+      options.disk_benchmark_directory = performance_config.disk_benchmark_directory();
+      options.disk_benchmark_file_size_bytes =
+          performance_config.disk_benchmark_file_size_bytes();
+      options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
+      options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
       const RuntimeDispatchResult runtime_result = runtime_bus.dispatch(options);
       if (!runtime_result.errors.empty()) {
         print_errors(runtime_result.errors);
@@ -520,6 +540,16 @@ int run_cli(int argc, char** argv) {
     options.mode = runtime_mode;
     options.sample_window_ms = sample_window_ms;
     options.core_to_core_max_cpus = performance_config.core_to_core_max_cpus();
+    options.multithread_thread_counts =
+        performance_config.multithread_thread_counts();
+    options.multithread_duration_ms =
+        performance_config.multithread_duration_ms();
+    options.multithread_placement = performance_config.multithread_placement();
+    options.disk_benchmark_directory = performance_config.disk_benchmark_directory();
+    options.disk_benchmark_file_size_bytes =
+        performance_config.disk_benchmark_file_size_bytes();
+    options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
+    options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
 
     if (runtime_mode == "request") {
       RuntimeDispatchResult result = bus.dispatch(options, selected_collectors);

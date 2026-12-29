@@ -349,6 +349,114 @@ void attach_caches_from_facts(const FactLayer& facts, TopologyObject& root) {
   sort_caches(root);
 }
 
+std::vector<TopologyObject> build_storage_children(const FactLayer& facts) {
+  const auto* devices = fact_value(facts, "disk_devices.devices");
+  if (devices == nullptr || !devices->is_array() || devices->empty()) return {};
+
+  struct ControllerGroup {
+    std::string name;
+    std::vector<const JsonValue*> disks;
+  };
+  std::map<std::string, ControllerGroup> controllers;
+  std::map<std::string, std::vector<const JsonValue*>> partition_rows;
+  std::map<std::string, const JsonValue*> disk_rows;
+  long long total_capacity_bytes = 0;
+  int partition_count = 0;
+
+  for (const auto& row : *devices) {
+    if (!row.is_object()) continue;
+    const auto name_it = row.find("name");
+    const auto type_it = row.find("device_type");
+    if (name_it == row.end() || !name_it->is_string() || type_it == row.end() ||
+        !type_it->is_string()) {
+      continue;
+    }
+    const std::string name = name_it->get<std::string>();
+    const std::string device_type = type_it->get<std::string>();
+    if (device_type == "partition") {
+      const auto parent_it = row.find("parent");
+      if (parent_it != row.end() && parent_it->is_string()) {
+        partition_rows[parent_it->get<std::string>()].push_back(&row);
+      }
+      ++partition_count;
+      continue;
+    }
+    std::string controller = "block";
+    const auto controller_it = row.find("controller");
+    if (controller_it != row.end() && controller_it->is_string() &&
+        !controller_it->get<std::string>().empty()) {
+      controller = controller_it->get<std::string>();
+    }
+    controllers[controller].name = controller;
+    controllers[controller].disks.push_back(&row);
+    disk_rows[name] = &row;
+    const auto capacity_it = row.find("capacity_bytes");
+    if (capacity_it != row.end() && capacity_it->is_number_integer()) {
+      total_capacity_bytes += capacity_it->get<long long>();
+    }
+  }
+  if (controllers.empty()) return {};
+
+  TopologyObject storage;
+  storage.type = "Storage";
+  storage.os_index = 0;
+  storage.attributes["controller_count"] = static_cast<int>(controllers.size());
+  storage.attributes["disk_count"] = static_cast<int>(disk_rows.size());
+  storage.attributes["partition_count"] = partition_count;
+  storage.attributes["total_capacity_bytes"] = total_capacity_bytes;
+
+  int controller_index = 0;
+  int disk_index = 0;
+  int partition_index = 0;
+  for (const auto& [controller_name, group] : controllers) {
+    (void)controller_name;
+    TopologyObject controller;
+    controller.type = "Controller";
+    controller.os_index = controller_index++;
+    controller.attributes["name"] = group.name;
+    controller.attributes["disk_count"] = static_cast<int>(group.disks.size());
+    if (!group.disks.empty()) {
+      const auto& first = *group.disks.front();
+      for (const char* field : {"transport", "pci_address", "numa_node",
+                                "pcie_link_speed", "pcie_link_width"}) {
+        const auto it = first.find(field);
+        if (it != first.end() && !it->is_null()) controller.attributes[field] = *it;
+      }
+    }
+    for (const auto* disk_row : group.disks) {
+      TopologyObject disk;
+      disk.type = "Disk";
+      disk.os_index = disk_index++;
+      disk.attributes = *disk_row;
+      const auto name_it = disk_row->find("name");
+      const std::string disk_name =
+          name_it != disk_row->end() && name_it->is_string()
+              ? name_it->get<std::string>()
+              : std::string();
+      const auto parts_it = partition_rows.find(disk_name);
+      if (parts_it != partition_rows.end()) {
+        for (const auto* part_row : parts_it->second) {
+          TopologyObject part;
+          part.type = "Partition";
+          const auto part_number = part_row->find("partition_number");
+          part.os_index =
+              (part_number != part_row->end() && part_number->is_number_integer())
+                  ? part_number->get<int>()
+                  : partition_index;
+          ++partition_index;
+          part.attributes = *part_row;
+          disk.children.push_back(std::move(part));
+        }
+      }
+      controller.children.push_back(std::move(disk));
+    }
+    storage.children.push_back(std::move(controller));
+  }
+  std::vector<TopologyObject> result;
+  result.push_back(std::move(storage));
+  return result;
+}
+
 std::vector<TopologyObject> build_memory_children(const FactLayer& facts,
                                                   const TopologyObject& root) {
   std::vector<TopologyObject> nodes;
@@ -431,6 +539,13 @@ JsonValue topology_object_to_json(const TopologyObject& object) {
       memory.push_back(topology_object_to_json(child));
     }
     out["memory_children"] = std::move(memory);
+  }
+  if (!object.storage_children.empty()) {
+    JsonValue storage = JsonValue::array();
+    for (const auto& child : object.storage_children) {
+      storage.push_back(topology_object_to_json(child));
+    }
+    out["storage_children"] = std::move(storage);
   }
   return out;
 }
@@ -540,6 +655,7 @@ TopologyLayer build_topology_layer(const FactLayer& facts,
 
   attach_caches_from_facts(facts, layer.root);
   layer.root.memory_children = build_memory_children(facts, layer.root);
+  layer.root.storage_children = build_storage_children(facts);
   return layer;
 }
 

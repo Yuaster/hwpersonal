@@ -101,6 +101,13 @@ RuntimeDispatchResult RuntimeFactDispatchBus::dispatch(
   context.mode = options.mode;
   context.sample_window_ms = options.sample_window_ms;
   context.core_to_core_max_cpus = options.core_to_core_max_cpus;
+  context.multithread_thread_counts = options.multithread_thread_counts;
+  context.multithread_duration_ms = options.multithread_duration_ms;
+  context.multithread_placement = options.multithread_placement;
+  context.disk_benchmark_directory = options.disk_benchmark_directory;
+  context.disk_benchmark_file_size_bytes = options.disk_benchmark_file_size_bytes;
+  context.disk_benchmark_duration_ms = options.disk_benchmark_duration_ms;
+  context.disk_benchmark_allow_write = options.disk_benchmark_allow_write;
   context.sample_cache =
       std::make_shared<platform::linux::RuntimeSampleCache>(options.sample_window_ms);
 

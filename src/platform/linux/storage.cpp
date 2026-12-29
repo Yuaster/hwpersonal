@@ -1,0 +1,597 @@
+/*
+ * Copyright The Prometheus Authors (node_exporter-derived portions)
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Disk and filesystem Linux readers: /proc/diskstats and /proc/self/mountinfo
+ * parsing follow prometheus/node_exporter collector/diskstats_linux.go and
+ * collector/filesystem_linux.go (Apache-2.0; see docs/licenses/node-exporter-LICENSE
+ * and docs/sources.md). Additional block-device, cgroup IO and health helpers
+ * wrap Linux sysfs/procfs/cgroup v2 interfaces.
+ */
+
+#include "hwpersonal/platform/linux/storage.hpp"
+
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <set>
+#include <sstream>
+#include <utility>
+
+#include "hwpersonal/platform/linux/sysfs.hpp"
+
+namespace hwpersonal::platform::linux {
+namespace {
+
+namespace fs = std::filesystem;
+
+bool starts_with(const std::string& value, const std::string& prefix) {
+  return value.rfind(prefix, 0) == 0;
+}
+
+bool skip_block_device(const std::string& name) {
+  return starts_with(name, "loop") || starts_with(name, "ram") ||
+         starts_with(name, "zram") || starts_with(name, "fd") ||
+         starts_with(name, "sr") || starts_with(name, "nbd");
+}
+
+std::optional<long long> read_size_sectors(const std::string& base) {
+  const auto sectors = read_integer_file(base + "/size");
+  if (!sectors || *sectors < 0) return std::nullopt;
+  return *sectors * 512LL;
+}
+
+std::optional<long long> read_queue_integer(const std::string& base, const char* field) {
+  return read_integer_file(base + "/queue/" + field);
+}
+
+std::optional<std::string> read_nonempty(const std::string& path) {
+  const auto text = read_text_file(path);
+  if (!text || text->empty()) return std::nullopt;
+  return *text;
+}
+
+std::optional<std::string> read_selected_scheduler(const std::string& path) {
+  const auto text = read_text_file(path);
+  if (!text || text->empty()) return std::nullopt;
+  const auto left = text->find('[');
+  const auto right = text->find(']', left == std::string::npos ? 0 : left);
+  if (left != std::string::npos && right != std::string::npos && right > left + 1) {
+    return text->substr(left + 1, right - left - 1);
+  }
+  return *text;
+}
+
+std::string find_pci_address(const std::string& canonical_path) {
+  std::string component;
+  auto is_hex = [](char c) {
+    return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') ||
+           (c >= 'A' && c <= 'F');
+  };
+  std::stringstream stream(canonical_path);
+  while (std::getline(stream, component, '/')) {
+    if (component.size() != 12 || component[4] != ':' || component[7] != ':' ||
+        component[10] != '.') {
+      continue;
+    }
+    bool valid = true;
+    for (size_t i = 0; i < component.size(); ++i) {
+      if (i == 4 || i == 7 || i == 10) continue;
+      if (!is_hex(component[i])) {
+        valid = false;
+        break;
+      }
+    }
+    if (valid) return component;
+  }
+  return {};
+}
+
+struct NvmeControllerInfo {
+  std::string controller;
+  std::string model;
+  std::string serial;
+  std::string firmware;
+  std::string transport;
+  std::optional<int> numa_node;
+};
+
+NvmeControllerInfo read_nvme_controller_info(const std::string& device_name) {
+  NvmeControllerInfo info;
+  if (!starts_with(device_name, "nvme")) return info;
+  const auto npos = device_name.find('n', 4);
+  if (npos == std::string::npos || npos <= 4) return info;
+  info.controller = device_name.substr(0, npos);
+  const std::string base = "/sys/class/nvme/" + info.controller;
+  if (const auto value = read_nonempty(base + "/model")) info.model = *value;
+  if (const auto value = read_nonempty(base + "/serial")) info.serial = *value;
+  if (const auto value = read_nonempty(base + "/firmware_rev")) info.firmware = *value;
+  if (const auto value = read_nonempty(base + "/transport")) info.transport = *value;
+  if (const auto value = read_integer_file(base + "/numa_node")) {
+    info.numa_node = static_cast<int>(*value);
+  }
+  return info;
+}
+
+std::string infer_transport(const std::string& name, const std::string& canonical) {
+  if (starts_with(name, "nvme")) return "nvme";
+  if (starts_with(name, "vd") || canonical.find("virtio") != std::string::npos) {
+    return "virtio";
+  }
+  if (canonical.find("/usb") != std::string::npos) return "usb";
+  if (canonical.find("/mmc") != std::string::npos || starts_with(name, "mmc")) {
+    return "mmc";
+  }
+  if (canonical.find("/ata") != std::string::npos) return "sata";
+  if (canonical.find("/host") != std::string::npos) return "scsi";
+  return "block";
+}
+
+void fill_identity(const std::string& base, BlockDeviceInfo& info) {
+  if (const auto value = read_nonempty(base + "/device/model")) info.model = *value;
+  if (const auto value = read_nonempty(base + "/device/vendor")) info.vendor = *value;
+  if (const auto value = read_nonempty(base + "/device/rev")) info.firmware_revision = *value;
+  if (const auto value = read_nonempty(base + "/device/serial")) info.serial = *value;
+  if (const auto value = read_nonempty(base + "/device/wwid")) info.wwid = *value;
+  if (info.model.empty()) {
+    if (const auto value = read_nonempty(base + "/device/name")) info.model = *value;
+  }
+}
+
+void fill_queue(const std::string& base, BlockDeviceInfo& info) {
+  if (const auto value = read_queue_integer(base, "rotational")) {
+    info.rotational = (*value != 0);
+  }
+  info.logical_block_size = read_queue_integer(base, "logical_block_size");
+  info.physical_block_size = read_queue_integer(base, "physical_block_size");
+  info.minimum_io_size = read_queue_integer(base, "minimum_io_size");
+  info.optimal_io_size = read_queue_integer(base, "optimal_io_size");
+  info.discard_max_bytes = read_queue_integer(base, "discard_max_bytes");
+  info.discard_granularity = read_queue_integer(base, "discard_granularity");
+  info.read_ahead_kb = read_queue_integer(base, "read_ahead_kb");
+  info.nr_requests = read_queue_integer(base, "nr_requests");
+  info.scheduler = read_selected_scheduler(base + "/queue/scheduler");
+  if (auto write_cache = read_nonempty(base + "/queue/write_cache")) {
+    info.write_cache = *write_cache;
+  } else if (auto device_write_cache = read_nonempty(base + "/device/write_cache")) {
+    info.write_cache = *device_write_cache;
+  }
+  if (const auto value = read_queue_integer(base, "io_poll")) {
+    info.io_poll = (*value != 0);
+  }
+  if (const auto value = read_queue_integer(base, "zoned")) {
+    info.zoned = (*value != 0);
+  }
+  info.chunk_sectors = read_queue_integer(base, "chunk_sectors");
+}
+
+void fill_pci_and_numa(const BlockDeviceInfo& info,
+                       const std::string& canonical,
+                       BlockDeviceInfo& filled) {
+  filled.pci_address = find_pci_address(canonical);
+  if (!filled.pci_address.empty()) {
+    const std::string pci_base = "/sys/bus/pci/devices/" + filled.pci_address;
+    if (const auto value = read_integer_file(pci_base + "/numa_node")) {
+      filled.numa_node = static_cast<int>(*value);
+    }
+    filled.pcie_link_speed = read_nonempty(pci_base + "/current_link_speed");
+    if (const auto value = read_integer_file(pci_base + "/current_link_width")) {
+      filled.pcie_link_width = static_cast<int>(*value);
+    }
+  }
+  if (!filled.numa_node && info.numa_node) filled.numa_node = info.numa_node;
+  if (filled.numa_node && *filled.numa_node < 0) filled.numa_node.reset();
+}
+
+void fill_backing_devices(const std::string& base, BlockDeviceInfo& info) {
+  const std::string slaves_path = base + "/slaves";
+  for (const auto& entry : list_directory(slaves_path)) {
+    info.backing_devices.push_back(entry);
+  }
+  std::sort(info.backing_devices.begin(), info.backing_devices.end());
+}
+
+std::optional<int> parse_int(const std::string& value) {
+  char* end = nullptr;
+  errno = 0;
+  const long parsed = std::strtol(value.c_str(), &end, 10);
+  if (errno != 0 || end == value.c_str() || *end != '\0') return std::nullopt;
+  return static_cast<int>(parsed);
+}
+
+std::optional<std::string> cgroup_dir() {
+  const std::string root = "/sys/fs/cgroup";
+  const auto text = read_text_file("/proc/self/cgroup");
+  if (text) {
+    std::istringstream lines(*text);
+    std::string line;
+    while (std::getline(lines, line)) {
+      if (line.rfind("0::", 0) != 0) continue;
+      const std::string rel = line.substr(3);
+      std::string dir = root;
+      if (!rel.empty() && rel != "/") {
+        dir += (rel.front() == '/') ? rel : "/" + rel;
+      }
+      if (path_exists(dir)) return dir;
+    }
+  }
+  if (path_exists(root)) return root;
+  return std::nullopt;
+}
+
+std::string unescape_mount_field(const std::string& input) {
+  std::string out;
+  out.reserve(input.size());
+  for (size_t i = 0; i < input.size(); ++i) {
+    if (input[i] == '\\' && i + 3 < input.size() &&
+        input[i + 1] >= '0' && input[i + 1] <= '7' &&
+        input[i + 2] >= '0' && input[i + 2] <= '7' &&
+        input[i + 3] >= '0' && input[i + 3] <= '7') {
+      const int value = (input[i + 1] - '0') * 64 +
+                        (input[i + 2] - '0') * 8 + (input[i + 3] - '0');
+      out.push_back(static_cast<char>(value));
+      i += 3;
+    } else {
+      out.push_back(input[i]);
+    }
+  }
+  return out;
+}
+
+}  // namespace
+
+std::vector<BlockDeviceInfo> read_block_devices() {
+  std::vector<BlockDeviceInfo> devices;
+  std::set<std::string> top_level_names;
+
+  for (const auto& entry : list_directory("/sys/block")) {
+    if (entry.empty() || skip_block_device(entry)) continue;
+    const std::string base = "/sys/block/" + entry;
+    BlockDeviceInfo info;
+    info.name = entry;
+    info.path = "/dev/" + entry;
+    if (const auto dev_text = read_text_file(base + "/dev")) {
+      const auto colon = dev_text->find(':');
+      if (colon != std::string::npos) {
+        if (const auto major = parse_int(dev_text->substr(0, colon))) info.major = *major;
+        if (const auto minor = parse_int(dev_text->substr(colon + 1))) info.minor = *minor;
+      }
+    }
+    if (path_exists(base + "/dm")) {
+      info.device_type = "dm";
+    } else if (path_exists(base + "/md")) {
+      info.device_type = "md";
+    } else {
+      info.device_type = "disk";
+    }
+    info.capacity_bytes = read_size_sectors(base);
+    fill_identity(base, info);
+    fill_queue(base, info);
+    fill_backing_devices(base, info);
+
+    const NvmeControllerInfo nvme = read_nvme_controller_info(entry);
+    if (!nvme.controller.empty()) {
+      info.controller = nvme.controller;
+      if (info.model.empty()) info.model = nvme.model;
+      if (info.serial.empty()) info.serial = nvme.serial;
+      if (info.firmware_revision.empty()) info.firmware_revision = nvme.firmware;
+      info.numa_node = nvme.numa_node;
+    }
+
+    std::error_code ec;
+    const auto canonical = fs::canonical(base, ec);
+    const std::string canonical_text = ec ? base : canonical.string();
+    info.transport = infer_transport(entry, canonical_text);
+    if (!nvme.transport.empty()) info.transport = nvme.transport;
+    fill_pci_and_numa(info, canonical_text, info);
+
+    top_level_names.insert(entry);
+    devices.push_back(std::move(info));
+  }
+
+  // Add partitions visible under /sys/class/block, keeping a link to the parent disk.
+  // Store indices instead of pointers because devices can reallocate below.
+  std::map<std::string, size_t> by_name_index;
+  for (size_t i = 0; i < devices.size(); ++i) by_name_index[devices[i].name] = i;
+
+  for (const auto& entry : list_directory("/sys/class/block")) {
+    if (entry.empty() || skip_block_device(entry)) continue;
+    if (by_name_index.find(entry) != by_name_index.end()) continue;
+    const std::string base = "/sys/class/block/" + entry;
+    const auto partition_text = read_integer_file(base + "/partition");
+    if (!partition_text || *partition_text <= 0) continue;
+    std::error_code ec;
+    const auto canonical = fs::canonical(base, ec);
+    if (ec) continue;
+    const std::string parent_name = canonical.parent_path().filename().string();
+    const auto parent_it = by_name_index.find(parent_name);
+    if (parent_it == by_name_index.end()) continue;
+
+    BlockDeviceInfo part;
+    part.name = entry;
+    part.path = "/dev/" + entry;
+    part.device_type = "partition";
+    part.parent = parent_name;
+    part.partition_number = static_cast<int>(*partition_text);
+    if (const auto dev_text = read_text_file(base + "/dev")) {
+      const auto colon = dev_text->find(':');
+      if (colon != std::string::npos) {
+        if (const auto major = parse_int(dev_text->substr(0, colon))) part.major = *major;
+        if (const auto minor = parse_int(dev_text->substr(colon + 1))) part.minor = *minor;
+      }
+    }
+    part.capacity_bytes = read_size_sectors(base);
+    const size_t parent_index = parent_it->second;
+    const BlockDeviceInfo& parent = devices[parent_index];
+    part.model = parent.model;
+    part.vendor = parent.vendor;
+    part.serial = parent.serial;
+    part.wwid = parent.wwid;
+    part.firmware_revision = parent.firmware_revision;
+    part.transport = parent.transport;
+    part.controller = parent.controller;
+    part.rotational = parent.rotational;
+    part.logical_block_size = parent.logical_block_size;
+    part.physical_block_size = parent.physical_block_size;
+    part.pci_address = parent.pci_address;
+    part.numa_node = parent.numa_node;
+    part.pcie_link_speed = parent.pcie_link_speed;
+    part.pcie_link_width = parent.pcie_link_width;
+    devices[parent_index].partitions.push_back(entry);
+    devices.push_back(std::move(part));
+  }
+
+  for (auto& device : devices) {
+    std::sort(device.partitions.begin(), device.partitions.end());
+  }
+  std::sort(devices.begin(), devices.end(),
+            [](const BlockDeviceInfo& a, const BlockDeviceInfo& b) {
+              if (a.device_type == b.device_type) return a.name < b.name;
+              if (a.device_type == "partition") return false;
+              if (b.device_type == "partition") return true;
+              return a.name < b.name;
+            });
+  return devices;
+}
+
+std::map<std::string, DiskIoStats> read_diskstats() {
+  std::map<std::string, DiskIoStats> result;
+  std::ifstream in("/proc/diskstats");
+  if (!in) return result;
+  std::string line;
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    long long major = 0;
+    long long minor = 0;
+    std::string name;
+    if (!(row >> major >> minor >> name)) continue;
+    (void)major;
+    (void)minor;
+    DiskIoStats stats;
+    if (!(row >> stats.reads_completed >> stats.reads_merged >> stats.sectors_read >>
+          stats.read_time_ms >> stats.writes_completed >> stats.writes_merged >>
+          stats.sectors_written >> stats.write_time_ms >> stats.inflight >>
+          stats.io_time_ms >> stats.weighted_io_time_ms)) {
+      continue;
+    }
+    if (row >> stats.discards_completed >> stats.discards_merged >>
+        stats.sectors_discarded >> stats.discard_time_ms) {
+      stats.has_discard = true;
+    }
+    if (row >> stats.flushes_completed >> stats.flush_time_ms) {
+      stats.has_flush = true;
+    }
+    result[name] = stats;
+  }
+  return result;
+}
+
+std::optional<std::map<std::string, CgroupIoStat>> read_cgroup_io_stat() {
+  const auto dir = cgroup_dir();
+  if (!dir) return std::nullopt;
+  const auto text = read_text_file(*dir + "/io.stat");
+  if (!text) return std::nullopt;
+  std::map<std::string, CgroupIoStat> result;
+  std::istringstream lines(*text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    std::istringstream row(line);
+    std::string device;
+    if (!(row >> device)) continue;
+    CgroupIoStat stat;
+    stat.device = device;
+    std::string token;
+    bool any = false;
+    while (row >> token) {
+      const auto eq = token.find('=');
+      if (eq == std::string::npos) continue;
+      const std::string key = token.substr(0, eq);
+      const std::string value_text = token.substr(eq + 1);
+      char* end = nullptr;
+      errno = 0;
+      const long long value = std::strtoll(value_text.c_str(), &end, 10);
+      if (errno != 0 || end == value_text.c_str()) continue;
+      any = true;
+      if (key == "rbytes") stat.rbytes = value;
+      else if (key == "wbytes") stat.wbytes = value;
+      else if (key == "rios") stat.rios = value;
+      else if (key == "wios") stat.wios = value;
+      else if (key == "dbytes") stat.dbytes = value;
+      else if (key == "dios") stat.dios = value;
+    }
+    if (!any) continue;
+    std::error_code ec;
+    const auto link = fs::canonical("/sys/dev/block/" + device, ec);
+    if (!ec) stat.device_name = link.filename().string();
+    result[device] = std::move(stat);
+  }
+  if (!result.empty()) return result;
+  return std::nullopt;
+}
+
+std::optional<std::string> read_cgroup_io_max() {
+  const auto dir = cgroup_dir();
+  if (!dir) return std::nullopt;
+  return read_text_file(*dir + "/io.max");
+}
+
+std::optional<std::string> read_cgroup_io_weight() {
+  const auto dir = cgroup_dir();
+  if (!dir) return std::nullopt;
+  return read_text_file(*dir + "/io.weight");
+}
+
+std::optional<DiskPressureSample> read_io_pressure() {
+  std::ifstream in("/proc/pressure/io");
+  if (!in) return std::nullopt;
+  DiskPressureSample sample;
+  std::string line;
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    std::string kind;
+    if (!(row >> kind)) continue;
+    DiskPressureStats* target = nullptr;
+    if (kind == "some") target = &sample.some;
+    else if (kind == "full") target = &sample.full;
+    else continue;
+    target->present = true;
+    std::string token;
+    while (row >> token) {
+      const auto eq = token.find('=');
+      if (eq == std::string::npos) continue;
+      const std::string key = token.substr(0, eq);
+      const std::string value = token.substr(eq + 1);
+      if (key == "avg10") target->avg10 = std::strtod(value.c_str(), nullptr);
+      else if (key == "avg60") target->avg60 = std::strtod(value.c_str(), nullptr);
+      else if (key == "avg300") target->avg300 = std::strtod(value.c_str(), nullptr);
+      else if (key == "total") {
+        char* end = nullptr;
+        const long long total = std::strtoll(value.c_str(), &end, 10);
+        if (end != value.c_str()) target->total_us = total;
+      }
+    }
+  }
+  if (!sample.some.present && !sample.full.present) return std::nullopt;
+  return sample;
+}
+
+std::vector<MountInfo> read_mount_info() {
+  std::vector<MountInfo> mounts;
+  std::ifstream in("/proc/self/mountinfo");
+  if (!in) return mounts;
+  std::string line;
+  while (std::getline(in, line)) {
+    std::istringstream row(line);
+    std::vector<std::string> before;
+    std::vector<std::string> after;
+    std::string token;
+    bool separator = false;
+    while (row >> token) {
+      if (!separator && token == "-") {
+        separator = true;
+        continue;
+      }
+      if (separator) {
+        after.push_back(token);
+      } else {
+        before.push_back(token);
+      }
+    }
+    if (before.size() < 6 || after.size() < 3) continue;
+    MountInfo info;
+    info.major_minor = before[2];
+    const auto colon = info.major_minor.find(':');
+    if (colon == std::string::npos) continue;
+    if (const auto major = parse_int(info.major_minor.substr(0, colon))) {
+      info.major = *major;
+    }
+    if (const auto minor = parse_int(info.major_minor.substr(colon + 1))) {
+      info.minor = *minor;
+    }
+    info.root = unescape_mount_field(before[3]);
+    info.mount_point = unescape_mount_field(before[4]);
+    info.options = before[5];
+    info.fs_type = after[0];
+    info.source = unescape_mount_field(after[1]);
+    info.super_options = after[2];
+    mounts.push_back(std::move(info));
+  }
+  return mounts;
+}
+
+std::optional<std::string> find_executable(const std::string& name) {
+  if (name.empty()) return std::nullopt;
+  if (name.find('/') != std::string::npos) {
+    return access(name.c_str(), X_OK) == 0 ? std::optional<std::string>(name)
+                                           : std::nullopt;
+  }
+  std::string path_env = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
+  if (const char* env = std::getenv("PATH")) {
+    if (*env != '\0') path_env = std::string(env) + ":" + path_env;
+  }
+  std::istringstream dirs(path_env);
+  std::string dir;
+  while (std::getline(dirs, dir, ':')) {
+    if (dir.empty()) continue;
+    const std::string candidate = dir + "/" + name;
+    if (access(candidate.c_str(), X_OK) == 0) return candidate;
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> run_command_capture(const std::vector<std::string>& args) {
+  if (args.empty()) return std::nullopt;
+  int pipe_fd[2];
+  if (pipe(pipe_fd) != 0) return std::nullopt;
+  const pid_t pid = fork();
+  if (pid < 0) {
+    close(pipe_fd[0]);
+    close(pipe_fd[1]);
+    return std::nullopt;
+  }
+  if (pid == 0) {
+    close(pipe_fd[0]);
+    dup2(pipe_fd[1], STDOUT_FILENO);
+    close(pipe_fd[1]);
+    // Bound optional external probes such as smartctl on a wedged device.
+    alarm(5);
+    const int devnull = open("/dev/null", O_WRONLY);
+    if (devnull >= 0) {
+      dup2(devnull, STDERR_FILENO);
+      close(devnull);
+    }
+    std::vector<char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
+    argv.push_back(nullptr);
+    execvp(argv[0], argv.data());
+    _exit(127);
+  }
+  close(pipe_fd[1]);
+  std::string output;
+  char buffer[4096];
+  ssize_t n = 0;
+  while ((n = read(pipe_fd[0], buffer, sizeof(buffer))) > 0) {
+    output.append(buffer, static_cast<size_t>(n));
+  }
+  close(pipe_fd[0]);
+  int status = 0;
+  if (waitpid(pid, &status, 0) < 0) return std::nullopt;
+  if (!output.empty() || (WIFEXITED(status) && WEXITSTATUS(status) == 0)) {
+    return output;
+  }
+  return std::nullopt;
+}
+
+}  // namespace hwpersonal::platform::linux

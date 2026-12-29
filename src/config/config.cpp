@@ -1,7 +1,9 @@
 #include "hwpersonal/config.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <utility>
+#include <vector>
 
 #include <nlohmann/json.hpp>
 
@@ -127,7 +129,8 @@ bool PerformanceConfig::load(const std::string& path) {
     return fail("performance config root must be a JSON object");
   }
   for (auto it = root.begin(); it != root.end(); ++it) {
-    if (it.key() != "version" && it.key() != "core_to_core_latency") {
+    if (it.key() != "version" && it.key() != "core_to_core_latency" &&
+        it.key() != "multithread" && it.key() != "disk_benchmark") {
       return fail("unknown top-level performance config key: " + it.key());
     }
   }
@@ -156,7 +159,99 @@ bool PerformanceConfig::load(const std::string& path) {
     }
   }
 
+  std::vector<int> thread_counts = {1, 2, 4, 8, 16};
+  int duration_ms = 10;
+  std::string placement = "core_first";
+  if (const auto it = root.find("multithread"); it != root.end()) {
+    if (!it->is_object()) {
+      return fail("performance config 'multithread' must be an object");
+    }
+    for (auto field = it->begin(); field != it->end(); ++field) {
+      if (field.key() != "thread_counts" && field.key() != "duration_ms" &&
+          field.key() != "placement") {
+        return fail("unknown multithread config key: " + field.key());
+      }
+    }
+    if (const auto counts_it = it->find("thread_counts"); counts_it != it->end()) {
+      if (!counts_it->is_array() || counts_it->empty()) {
+        return fail("multithread.thread_counts must be a non-empty array");
+      }
+      thread_counts.clear();
+      for (const auto& count : *counts_it) {
+        if (!count.is_number_integer() || count.get<int>() < 1) {
+          return fail("multithread.thread_counts entries must be integers >= 1");
+        }
+        thread_counts.push_back(count.get<int>());
+      }
+      std::sort(thread_counts.begin(), thread_counts.end());
+      thread_counts.erase(std::unique(thread_counts.begin(), thread_counts.end()),
+                          thread_counts.end());
+    }
+    if (const auto duration_it = it->find("duration_ms"); duration_it != it->end()) {
+      if (!duration_it->is_number_integer() || duration_it->get<int>() < 1) {
+        return fail("multithread.duration_ms must be an integer >= 1");
+      }
+      duration_ms = duration_it->get<int>();
+    }
+    if (const auto placement_it = it->find("placement"); placement_it != it->end()) {
+      if (!placement_it->is_string()) {
+        return fail("multithread.placement must be a string");
+      }
+      placement = placement_it->get<std::string>();
+      if (placement != "core_first" && placement != "allowed_order") {
+        return fail("multithread.placement must be 'core_first' or 'allowed_order'");
+      }
+    }
+  }
+
+  std::string disk_directory = "/var/tmp";
+  long long disk_file_size = 16LL * 1024LL * 1024LL;
+  int disk_duration_ms = 200;
+  bool disk_allow_write = false;
+  if (const auto it = root.find("disk_benchmark"); it != root.end()) {
+    if (!it->is_object()) {
+      return fail("performance config 'disk_benchmark' must be an object");
+    }
+    for (auto field = it->begin(); field != it->end(); ++field) {
+      if (field.key() != "directory" && field.key() != "file_size_bytes" &&
+          field.key() != "duration_ms" && field.key() != "allow_write") {
+        return fail("unknown disk_benchmark config key: " + field.key());
+      }
+    }
+    if (const auto dir_it = it->find("directory"); dir_it != it->end()) {
+      if (!dir_it->is_string() || dir_it->get<std::string>().empty()) {
+        return fail("disk_benchmark.directory must be a non-empty string");
+      }
+      disk_directory = dir_it->get<std::string>();
+    }
+    if (const auto size_it = it->find("file_size_bytes"); size_it != it->end()) {
+      if (!size_it->is_number_integer() || size_it->get<long long>() < 4096) {
+        return fail("disk_benchmark.file_size_bytes must be an integer >= 4096");
+      }
+      disk_file_size = size_it->get<long long>();
+    }
+    if (const auto duration_it = it->find("duration_ms"); duration_it != it->end()) {
+      if (!duration_it->is_number_integer() || duration_it->get<int>() < 1) {
+        return fail("disk_benchmark.duration_ms must be an integer >= 1");
+      }
+      disk_duration_ms = duration_it->get<int>();
+    }
+    if (const auto write_it = it->find("allow_write"); write_it != it->end()) {
+      if (!write_it->is_boolean()) {
+        return fail("disk_benchmark.allow_write must be a boolean");
+      }
+      disk_allow_write = write_it->get<bool>();
+    }
+  }
+
   core_to_core_max_cpus_ = max_cpus;
+  multithread_thread_counts_ = std::move(thread_counts);
+  multithread_duration_ms_ = duration_ms;
+  multithread_placement_ = std::move(placement);
+  disk_benchmark_directory_ = std::move(disk_directory);
+  disk_benchmark_file_size_bytes_ = disk_file_size;
+  disk_benchmark_duration_ms_ = disk_duration_ms;
+  disk_benchmark_allow_write_ = disk_allow_write;
   return true;
 }
 

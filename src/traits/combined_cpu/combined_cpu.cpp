@@ -57,6 +57,18 @@ void append_combined_cpu(const JsonValue& static_traits,
   copy_number(static_cores, "physical_cores", combined, "static_physical_cores");
   copy_number(static_cores, "logical_cpus", combined, "static_logical_cpus");
 
+  const auto* static_mapping = find_object(&static_traits, "cpu_mapping");
+  const auto* allowed_topology =
+      find_object(static_mapping, "allowed_topology_summary");
+  copy_number(allowed_topology, "physical_cores", combined,
+              "static_allowed_physical_cores");
+  copy_number(allowed_topology, "logical_cpus", combined,
+              "static_allowed_logical_cpus");
+  copy_number(allowed_topology, "max_threads_per_core", combined,
+              "static_allowed_max_threads_per_core");
+  copy_number(allowed_topology, "numa_node_count", combined,
+              "static_allowed_numa_nodes");
+
   const auto* static_smt = find_object(&static_traits, "smt");
   const auto static_smt_active = bool_field(static_smt, "smt_active");
   if (static_smt_active) {

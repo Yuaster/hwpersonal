@@ -109,6 +109,12 @@ class IsaArmCollector final : public CollectorBase {
   FactList run(const CollectionConfig& config) const override;
 };
 
+class DiskDevicesCollector final : public CollectorBase {
+ public:
+  DiskDevicesCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
 using CollectorPtr = std::shared_ptr<Collector>;
 
 const std::vector<CollectorPtr>& registered_collectors();

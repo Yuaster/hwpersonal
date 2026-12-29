@@ -21,6 +21,7 @@
       "logical_to_physical": true,
       "thread_siblings": true,
       "allowed_cpuset": true,
+      "allowed_topology_summary": true,
       "per_core_details": true,
       "topology_summary": true
     },
@@ -261,6 +262,11 @@
       "poe": true,
       "fp16": true,
       "sme_vl_bytes": true
+    },
+    "disk_devices": {
+      "device_count": true,
+      "devices": true,
+      "device_mapping": true
     }
   }
 }

@@ -16,14 +16,19 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
+#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "hwpersonal/platform/linux/affinity.hpp"
+#include "hwpersonal/platform/linux/numa.hpp"
 #include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/utils/json_helpers.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -63,98 +68,279 @@ bool run_on_cpu(int cpu, Fn&& fn) {
   return pinned;
 }
 
-std::optional<double> measure_gflops_fp64(int cpu, double target_ms) {
-  std::optional<double> result;
-  const bool ok = run_on_cpu(cpu, [&]() {
-    const auto start = Clock::now();
-    const auto end = start + std::chrono::duration_cast<Clock::duration>(
-                                  std::chrono::duration<double, std::milli>(target_ms));
-    alignas(32) double values[8] = {1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7};
-    volatile double sink = 0.0;
-    uint64_t iterations = 0;
-    while (Clock::now() < end) {
-      for (int rep = 0; rep < 128; ++rep) {
-        for (int i = 0; i < 8; ++i) {
-          values[i] = values[i] * 1.0000000001 + 0.0000001;
-        }
-      }
-      iterations += 128;
-      double sum = 0.0;
-      for (int i = 0; i < 8; ++i) sum += values[i];
-      sink = sum;
+template <typename Workload>
+std::optional<double> measure_parallel_ops_per_second(
+    const std::vector<int>& cpus,
+    double ops_per_iteration,
+    Workload workload) {
+  if (cpus.empty()) return std::nullopt;
+  const int count = static_cast<int>(cpus.size());
+  std::atomic<int> ready{0};
+  std::atomic<bool> start{false};
+  std::atomic<bool> failed{false};
+  std::vector<uint64_t> iterations(static_cast<size_t>(count), 0);
+
+  auto worker = [&](int index) {
+    if (!pin_current_thread(cpus[static_cast<size_t>(index)])) {
+      failed.store(true, std::memory_order_release);
+      ready.fetch_add(1, std::memory_order_acq_rel);
+      return;
     }
-    const double elapsed_s =
-        std::chrono::duration<double>(Clock::now() - start).count();
-    (void)sink;
-    if (elapsed_s <= 0.0 || iterations == 0) return;
-    const double ops = static_cast<double>(iterations) * 8.0 * 2.0;
-    result = ops / elapsed_s / 1e9;
-  });
-  if (!ok) return std::nullopt;
-  return result;
+    ready.fetch_add(1, std::memory_order_acq_rel);
+    while (!start.load(std::memory_order_acquire) &&
+           !failed.load(std::memory_order_acquire)) {
+      std::this_thread::yield();
+    }
+    if (failed.load(std::memory_order_acquire)) return;
+    iterations[static_cast<size_t>(index)] = workload();
+  };
+
+  std::vector<std::thread> threads;
+  threads.reserve(static_cast<size_t>(count));
+  try {
+    for (int i = 0; i < count; ++i) {
+      threads.emplace_back(worker, i);
+    }
+  } catch (...) {
+    failed.store(true, std::memory_order_release);
+    start.store(true, std::memory_order_release);
+    for (auto& thread : threads) {
+      if (thread.joinable()) thread.join();
+    }
+    return std::nullopt;
+  }
+
+  while (ready.load(std::memory_order_acquire) < count &&
+         !failed.load(std::memory_order_acquire)) {
+    std::this_thread::yield();
+  }
+  if (failed.load(std::memory_order_acquire)) {
+    start.store(true, std::memory_order_release);
+    for (auto& thread : threads) thread.join();
+    return std::nullopt;
+  }
+  const auto wall_start = Clock::now();
+  start.store(true, std::memory_order_release);
+  for (auto& thread : threads) thread.join();
+  if (failed.load(std::memory_order_acquire)) return std::nullopt;
+  const double elapsed_s =
+      std::chrono::duration<double>(Clock::now() - wall_start).count();
+  if (elapsed_s <= 0.0) return std::nullopt;
+  uint64_t total_iterations = 0;
+  for (uint64_t value : iterations) total_iterations += value;
+  if (total_iterations == 0) return std::nullopt;
+  return static_cast<double>(total_iterations) * ops_per_iteration / elapsed_s / 1e9;
 }
 
-std::optional<double> measure_gflops_fp32(int cpu, double target_ms) {
-  std::optional<double> result;
-  const bool ok = run_on_cpu(cpu, [&]() {
-    const auto start = Clock::now();
-    const auto end = start + std::chrono::duration_cast<Clock::duration>(
-                                  std::chrono::duration<double, std::milli>(target_ms));
-    alignas(32) float values[16] = {1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f,
-                                    1.8f, 1.9f, 2.0f, 2.1f, 2.2f, 2.3f, 2.4f, 2.5f};
-    volatile float sink = 0.0f;
-    uint64_t iterations = 0;
-    while (Clock::now() < end) {
-      for (int rep = 0; rep < 128; ++rep) {
-        for (int i = 0; i < 16; ++i) {
-          values[i] = values[i] * 1.0000001f + 0.0000001f;
+std::optional<double> measure_gflops_fp64(const std::vector<int>& cpus,
+                                          double target_ms) {
+  return measure_parallel_ops_per_second(
+      cpus, 8.0 * 2.0, [target_ms]() -> uint64_t {
+        const auto start = Clock::now();
+        const auto end = start + std::chrono::duration_cast<Clock::duration>(
+                                      std::chrono::duration<double, std::milli>(target_ms));
+        alignas(32) double values[8] = {1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7};
+        volatile double sink = 0.0;
+        uint64_t iterations = 0;
+        while (Clock::now() < end) {
+          for (int rep = 0; rep < 128; ++rep) {
+            for (int i = 0; i < 8; ++i) {
+              values[i] = values[i] * 1.0000000001 + 0.0000001;
+            }
+          }
+          iterations += 128;
+          double sum = 0.0;
+          for (int i = 0; i < 8; ++i) sum += values[i];
+          sink = sum;
         }
-      }
-      iterations += 128;
-      float sum = 0.0f;
-      for (int i = 0; i < 16; ++i) sum += values[i];
-      sink = sum;
-    }
-    const double elapsed_s =
-        std::chrono::duration<double>(Clock::now() - start).count();
-    (void)sink;
-    if (elapsed_s <= 0.0 || iterations == 0) return;
-    const double ops = static_cast<double>(iterations) * 16.0 * 2.0;
-    result = ops / elapsed_s / 1e9;
-  });
-  if (!ok) return std::nullopt;
-  return result;
+        (void)sink;
+        return iterations;
+      });
 }
 
-std::optional<double> measure_gops_int64(int cpu, double target_ms) {
-  std::optional<double> result;
-  const bool ok = run_on_cpu(cpu, [&]() {
-    const auto start = Clock::now();
-    const auto end = start + std::chrono::duration_cast<Clock::duration>(
-                                  std::chrono::duration<double, std::milli>(target_ms));
-    alignas(32) uint64_t values[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-    volatile uint64_t sink = 0;
-    uint64_t iterations = 0;
-    while (Clock::now() < end) {
-      for (int rep = 0; rep < 128; ++rep) {
-        for (int i = 0; i < 8; ++i) {
-          values[i] = values[i] * 6364136223846793005ULL + 1442695040888963407ULL;
+std::optional<double> measure_gflops_fp32(const std::vector<int>& cpus,
+                                          double target_ms) {
+  return measure_parallel_ops_per_second(
+      cpus, 16.0 * 2.0, [target_ms]() -> uint64_t {
+        const auto start = Clock::now();
+        const auto end = start + std::chrono::duration_cast<Clock::duration>(
+                                      std::chrono::duration<double, std::milli>(target_ms));
+        alignas(32) float values[16] = {1.0f, 1.1f, 1.2f, 1.3f, 1.4f, 1.5f, 1.6f, 1.7f,
+                                        1.8f, 1.9f, 2.0f, 2.1f, 2.2f, 2.3f, 2.4f, 2.5f};
+        volatile float sink = 0.0f;
+        uint64_t iterations = 0;
+        while (Clock::now() < end) {
+          for (int rep = 0; rep < 128; ++rep) {
+            for (int i = 0; i < 16; ++i) {
+              values[i] = values[i] * 1.0000001f + 0.0000001f;
+            }
+          }
+          iterations += 128;
+          float sum = 0.0f;
+          for (int i = 0; i < 16; ++i) sum += values[i];
+          sink = sum;
+        }
+        (void)sink;
+        return iterations;
+      });
+}
+
+std::optional<double> measure_gops_int64(const std::vector<int>& cpus,
+                                         double target_ms) {
+  return measure_parallel_ops_per_second(
+      cpus, 8.0 * 2.0, [target_ms]() -> uint64_t {
+        const auto start = Clock::now();
+        const auto end = start + std::chrono::duration_cast<Clock::duration>(
+                                      std::chrono::duration<double, std::milli>(target_ms));
+        alignas(32) uint64_t values[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+        volatile uint64_t sink = 0;
+        uint64_t iterations = 0;
+        while (Clock::now() < end) {
+          for (int rep = 0; rep < 128; ++rep) {
+            for (int i = 0; i < 8; ++i) {
+              values[i] = values[i] * 6364136223846793005ULL + 1442695040888963407ULL;
+            }
+          }
+          iterations += 128;
+          uint64_t sum = 0;
+          for (int i = 0; i < 8; ++i) sum += values[i];
+          sink = sum;
+        }
+        (void)sink;
+        return iterations;
+      });
+}
+
+struct PhysicalCoreGroup {
+  int package = -1;
+  int die = -1;
+  int core = -1;
+  std::vector<int> cpus;
+};
+
+struct MultithreadTopology {
+  std::vector<int> ordered_cpus;
+  std::vector<int> physical_core_cpus;
+  std::vector<std::vector<int>> cores;
+  std::map<int, int> cpu_to_core_index;
+  std::map<int, int> cpu_to_package;
+  std::map<int, int> cpu_to_numa_node;
+  std::vector<int> packages;
+  std::vector<int> numa_nodes;
+  int max_threads_per_core = 0;
+};
+
+MultithreadTopology build_multithread_topology(const std::vector<int>& allowed,
+                                              const std::string& placement) {
+  MultithreadTopology topo;
+  if (allowed.empty()) return topo;
+
+  const auto entries = platform::linux::read_cpu_topology();
+  std::map<int, const platform::linux::CpuTopologyEntry*> by_cpu;
+  for (const auto& entry : entries) {
+    by_cpu[entry.cpu] = &entry;
+  }
+  const std::set<int> allowed_set(allowed.begin(), allowed.end());
+  using GroupKey = std::tuple<int, int, int, int>;
+  std::map<GroupKey, PhysicalCoreGroup> grouped;
+  for (int cpu : allowed) {
+    const auto it = by_cpu.find(cpu);
+    if (it != by_cpu.end()) {
+      const auto& entry = *it->second;
+      const GroupKey key{entry.package >= 0 ? entry.package : std::numeric_limits<int>::max(),
+                         entry.die >= 0 ? entry.die : std::numeric_limits<int>::max(),
+                         entry.core >= 0 ? entry.core : std::numeric_limits<int>::max(),
+                         entry.core >= 0 ? -1 : entry.cpu};
+      auto& group = grouped[key];
+      group.package = entry.package;
+      group.die = entry.die;
+      group.core = entry.core;
+      group.cpus.push_back(cpu);
+    } else {
+      const GroupKey key{std::numeric_limits<int>::max(),
+                         std::numeric_limits<int>::max(),
+                         std::numeric_limits<int>::max(), cpu};
+      auto& group = grouped[key];
+      group.cpus.push_back(cpu);
+    }
+  }
+
+  for (auto& [key, group] : grouped) {
+    (void)key;
+    std::sort(group.cpus.begin(), group.cpus.end());
+    group.cpus.erase(std::unique(group.cpus.begin(), group.cpus.end()), group.cpus.end());
+    const int core_index = static_cast<int>(topo.cores.size());
+    topo.max_threads_per_core =
+        std::max(topo.max_threads_per_core, static_cast<int>(group.cpus.size()));
+    topo.physical_core_cpus.push_back(group.cpus.front());
+    for (int cpu : group.cpus) {
+      topo.cpu_to_core_index[cpu] = core_index;
+      if (group.package >= 0) topo.cpu_to_package[cpu] = group.package;
+    }
+    topo.cores.push_back(group.cpus);
+  }
+
+  if (placement == "allowed_order") {
+    topo.ordered_cpus = allowed;
+  } else {
+    for (size_t rank = 0;; ++rank) {
+      bool added = false;
+      for (const auto& group : grouped) {
+        const auto& cpus = group.second.cpus;
+        if (rank < cpus.size()) {
+          topo.ordered_cpus.push_back(cpus[rank]);
+          added = true;
         }
       }
-      iterations += 128;
-      uint64_t sum = 0;
-      for (int i = 0; i < 8; ++i) sum += values[i];
-      sink = sum;
+      if (!added) break;
     }
-    const double elapsed_s =
-        std::chrono::duration<double>(Clock::now() - start).count();
-    (void)sink;
-    if (elapsed_s <= 0.0 || iterations == 0) return;
-    const double ops = static_cast<double>(iterations) * 8.0 * 2.0;
-    result = ops / elapsed_s / 1e9;
-  });
-  if (!ok) return std::nullopt;
-  return result;
+  }
+
+  std::set<int> package_set;
+  for (const auto& [cpu, package] : topo.cpu_to_package) {
+    (void)cpu;
+    package_set.insert(package);
+  }
+  topo.packages.assign(package_set.begin(), package_set.end());
+
+  const auto nodes = platform::linux::read_numa_nodes();
+  std::set<int> numa_set;
+  for (const auto& node : nodes) {
+    for (int cpu : node.cpus) {
+      if (allowed_set.find(cpu) == allowed_set.end()) continue;
+      topo.cpu_to_numa_node[cpu] = node.node;
+      numa_set.insert(node.node);
+    }
+  }
+  topo.numa_nodes.assign(numa_set.begin(), numa_set.end());
+  return topo;
+}
+
+JsonValue placement_row(const MultithreadTopology& topo,
+                        const std::vector<int>& selected) {
+  std::set<int> core_indices;
+  std::set<int> packages;
+  std::set<int> nodes;
+  for (int cpu : selected) {
+    if (const auto it = topo.cpu_to_core_index.find(cpu);
+        it != topo.cpu_to_core_index.end()) {
+      core_indices.insert(it->second);
+    }
+    if (const auto it = topo.cpu_to_package.find(cpu); it != topo.cpu_to_package.end()) {
+      packages.insert(it->second);
+    }
+    if (const auto it = topo.cpu_to_numa_node.find(cpu);
+        it != topo.cpu_to_numa_node.end()) {
+      nodes.insert(it->second);
+    }
+  }
+  JsonValue row = JsonValue::object();
+  row["cpus"] = int_vector_to_json(selected);
+  row["physical_cores_used"] = static_cast<int>(core_indices.size());
+  row["smt_siblings_used"] = core_indices.size() < selected.size();
+  row["packages"] = int_vector_to_json(std::vector<int>(packages.begin(), packages.end()));
+  row["numa_nodes"] = int_vector_to_json(std::vector<int>(nodes.begin(), nodes.end()));
+  return row;
 }
 
 struct CacheTarget {
@@ -387,6 +573,18 @@ FactList CpuPerformanceRuntimeCollector::run(
   const bool need_fp64 = config.enabled(collector, "sustained_gflops_fp64");
   const bool need_fp32 = config.enabled(collector, "sustained_gflops_fp32");
   const bool need_int64 = config.enabled(collector, "sustained_gops_int64");
+  const bool need_mt_fp64 = config.enabled(collector, "multithread_gflops_fp64");
+  const bool need_mt_fp32 = config.enabled(collector, "multithread_gflops_fp32");
+  const bool need_mt_int64 = config.enabled(collector, "multithread_gops_int64");
+  const bool need_mt_summary = config.enabled(collector, "multithread_scaling_summary");
+  const bool need_mt_context =
+      config.enabled(collector, "multithread_measurement_context");
+  const bool need_mt_placement =
+      config.enabled(collector, "multithread_placement");
+  const bool need_mt_smt = config.enabled(collector, "multithread_smt_scaling");
+  const bool need_multithread = need_mt_fp64 || need_mt_fp32 || need_mt_int64 ||
+                                need_mt_summary || need_mt_context ||
+                                need_mt_placement || need_mt_smt;
   const bool need_cache_latency = config.enabled(collector, "cache_latency_ns");
   const bool need_cache_read = config.enabled(collector, "cache_read_bandwidth_gbps");
   const bool need_cache_write = config.enabled(collector, "cache_write_bandwidth_gbps");
@@ -394,22 +592,230 @@ FactList CpuPerformanceRuntimeCollector::run(
                                  config.enabled(collector, "core_to_core_latency_summary");
 
   if (need_fp64) {
-    const auto value = worker_cpu ? measure_gflops_fp64(*worker_cpu, 6.0)
+    const auto value = worker_cpu ? measure_gflops_fp64({*worker_cpu}, 6.0)
                                   : std::nullopt;
     add_optional_number_fact(facts, collector, "sustained_gflops_fp64", value, "gflops",
                              "microbenchmark:fp64-mul-add");
   }
   if (need_fp32) {
-    const auto value = worker_cpu ? measure_gflops_fp32(*worker_cpu, 6.0)
+    const auto value = worker_cpu ? measure_gflops_fp32({*worker_cpu}, 6.0)
                                   : std::nullopt;
     add_optional_number_fact(facts, collector, "sustained_gflops_fp32", value, "gflops",
                              "microbenchmark:fp32-mul-add");
   }
   if (need_int64) {
-    const auto value = worker_cpu ? measure_gops_int64(*worker_cpu, 6.0)
+    const auto value = worker_cpu ? measure_gops_int64({*worker_cpu}, 6.0)
                                   : std::nullopt;
     add_optional_number_fact(facts, collector, "sustained_gops_int64", value, "gops",
                              "microbenchmark:int64-mul-add");
+  }
+
+  if (need_multithread) {
+    std::vector<int> requested_counts = context.multithread_thread_counts;
+    std::sort(requested_counts.begin(), requested_counts.end());
+    requested_counts.erase(
+        std::unique(requested_counts.begin(), requested_counts.end()),
+        requested_counts.end());
+    const std::string placement_policy =
+        context.multithread_placement.empty() ? "core_first"
+                                              : context.multithread_placement;
+    const auto topo = build_multithread_topology(allowed, placement_policy);
+    std::vector<int> tested_counts;
+    for (int count : requested_counts) {
+      if (count < 1 || static_cast<size_t>(count) > topo.ordered_cpus.size()) continue;
+      tested_counts.push_back(count);
+    }
+
+    if (need_mt_context) {
+      const char* source =
+          "runtime,config/performance.json,sysfs:/sys/devices/system/cpu/cpu*/topology";
+      if (allowed.empty()) {
+        add_fact(facts, collector, "multithread_measurement_context", nullptr, "table",
+                 FactStatus::NotAvailable, source);
+      } else {
+        JsonValue context_fact = JsonValue::object();
+        context_fact["duration_ms"] = context.multithread_duration_ms;
+        context_fact["placement"] = placement_policy;
+        context_fact["requested_thread_counts"] = int_vector_to_json(requested_counts);
+        context_fact["tested_thread_counts"] = int_vector_to_json(tested_counts);
+        context_fact["allowed_logical_cpus"] = static_cast<int>(allowed.size());
+        context_fact["allowed_physical_cores"] =
+            static_cast<int>(topo.physical_core_cpus.size());
+        context_fact["max_threads_per_core"] = topo.max_threads_per_core;
+        context_fact["smt_available"] =
+            allowed.size() > topo.physical_core_cpus.size();
+        context_fact["allowed_package_count"] =
+            static_cast<int>(topo.packages.size());
+        context_fact["allowed_numa_node_count"] =
+            static_cast<int>(topo.numa_nodes.size());
+        add_fact(facts, collector, "multithread_measurement_context",
+                 std::move(context_fact), "table", FactStatus::Ok, source);
+      }
+    }
+
+    if (need_mt_placement) {
+      const char* source =
+          "sched_getaffinity(0),sysfs:/sys/devices/system/cpu/cpu*/topology,"
+          "sysfs:/sys/devices/system/node/node*/cpulist";
+      JsonValue placements = JsonValue::object();
+      for (int count : tested_counts) {
+        const std::vector<int> selected(topo.ordered_cpus.begin(),
+                                        topo.ordered_cpus.begin() + count);
+        placements[std::to_string(count)] = placement_row(topo, selected);
+      }
+      if (!placements.empty()) {
+        add_fact(facts, collector, "multithread_placement", std::move(placements),
+                 "table", FactStatus::Ok, source);
+      } else {
+        add_fact(facts, collector, "multithread_placement", nullptr, "table",
+                 FactStatus::NotAvailable, source);
+      }
+    }
+
+    JsonValue fp64_table = JsonValue::object();
+    JsonValue fp32_table = JsonValue::object();
+    JsonValue int64_table = JsonValue::object();
+    for (int count : tested_counts) {
+      const std::vector<int> cpus(topo.ordered_cpus.begin(),
+                                  topo.ordered_cpus.begin() + count);
+      const std::string key = std::to_string(count);
+      if (need_mt_fp64 || need_mt_summary) {
+        if (const auto value = measure_gflops_fp64(cpus, context.multithread_duration_ms)) {
+          fp64_table[key] = *value;
+        }
+      }
+      if (need_mt_fp32 || need_mt_summary) {
+        if (const auto value = measure_gflops_fp32(cpus, context.multithread_duration_ms)) {
+          fp32_table[key] = *value;
+        }
+      }
+      if (need_mt_int64 || need_mt_summary) {
+        if (const auto value = measure_gops_int64(cpus, context.multithread_duration_ms)) {
+          int64_table[key] = *value;
+        }
+      }
+    }
+    auto add_table_fact = [&](const char* metric, const JsonValue& table,
+                              const char* unit, const char* source) {
+      if (!config.enabled(collector, metric)) return;
+      if (!table.empty()) {
+        add_fact(facts, collector, metric, table, unit, FactStatus::Ok, source);
+      } else {
+        add_fact(facts, collector, metric, nullptr, unit, FactStatus::NotAvailable,
+                 source);
+      }
+    };
+    add_table_fact("multithread_gflops_fp64", fp64_table, "gflops",
+                   "microbenchmark:multithread-fp64-mul-add");
+    add_table_fact("multithread_gflops_fp32", fp32_table, "gflops",
+                   "microbenchmark:multithread-fp32-mul-add");
+    add_table_fact("multithread_gops_int64", int64_table, "gops",
+                   "microbenchmark:multithread-int64-mul-add");
+
+    if (need_mt_summary) {
+      JsonValue summary = JsonValue::object();
+      auto add_summary = [&](const char* name, const JsonValue& table,
+                             const char* peak_key) {
+        if (!table.is_object() || table.empty()) return;
+        double base = 0.0;
+        double peak = 0.0;
+        int peak_threads = 0;
+        std::vector<int> numeric_counts;
+        if (const auto it = table.find("1"); it != table.end() && it->is_number()) {
+          base = it->get<double>();
+        }
+        for (auto it = table.begin(); it != table.end(); ++it) {
+          if (!it.value().is_number()) continue;
+          try {
+            const int count = std::stoi(it.key());
+            numeric_counts.push_back(count);
+            const double value = it.value().get<double>();
+            if (value > peak) {
+              peak = value;
+              peak_threads = count;
+            }
+          } catch (...) {
+            continue;
+          }
+        }
+        if (peak <= 0.0 || peak_threads <= 0) return;
+        std::sort(numeric_counts.begin(), numeric_counts.end());
+        JsonValue thread_counts = JsonValue::array();
+        for (int count : numeric_counts) thread_counts.push_back(count);
+        JsonValue entry = JsonValue::object();
+        entry["thread_counts"] = std::move(thread_counts);
+        entry["peak_threads"] = peak_threads;
+        entry[peak_key] = peak;
+        if (base > 0.0) {
+          entry["speedup_vs_1_thread"] = peak / base;
+          entry["parallel_efficiency"] = (peak / base) / static_cast<double>(peak_threads);
+        }
+        summary[name] = std::move(entry);
+      };
+      add_summary("fp64", fp64_table, "peak_gflops");
+      add_summary("fp32", fp32_table, "peak_gflops");
+      add_summary("int64", int64_table, "peak_gops");
+      if (!summary.empty()) {
+        add_fact(facts, collector, "multithread_scaling_summary", std::move(summary),
+                 "table", FactStatus::Ok, "microbenchmark:multithread-scaling");
+      } else {
+        add_fact(facts, collector, "multithread_scaling_summary", nullptr, "table",
+                 FactStatus::NotAvailable, "microbenchmark:multithread-scaling");
+      }
+    }
+
+    if (need_mt_smt) {
+      const char* source = "microbenchmark:multithread-smt-scaling";
+      const bool smt_applicable =
+          !topo.physical_core_cpus.empty() &&
+          topo.ordered_cpus.size() > topo.physical_core_cpus.size();
+      if (!smt_applicable) {
+        add_fact(facts, collector, "multithread_smt_scaling", nullptr, "table",
+                 FactStatus::NotAvailable, source);
+      } else {
+        JsonValue smt = JsonValue::object();
+        auto add_smt_precision = [&](const char* name, const char* suffix,
+                                     auto measure) {
+          const auto physical_only =
+              measure(topo.physical_core_cpus, context.multithread_duration_ms);
+          const auto all_logical =
+              measure(topo.ordered_cpus, context.multithread_duration_ms);
+          if (!physical_only || !all_logical || *physical_only <= 0.0) return;
+          JsonValue entry = JsonValue::object();
+          entry["physical_only_threads"] =
+              static_cast<int>(topo.physical_core_cpus.size());
+          entry[std::string("physical_only_") + suffix] = *physical_only;
+          entry["all_logical_threads"] =
+              static_cast<int>(topo.ordered_cpus.size());
+          entry[std::string("all_logical_") + suffix] = *all_logical;
+          const double gain = *all_logical / *physical_only;
+          entry["smt_gain_ratio"] = gain;
+          entry["smt_efficiency"] =
+              gain / (static_cast<double>(topo.ordered_cpus.size()) /
+                      static_cast<double>(topo.physical_core_cpus.size()));
+          smt[name] = std::move(entry);
+        };
+        add_smt_precision("fp64", "gflops",
+                          [](const std::vector<int>& cpus, double duration_ms) {
+                            return measure_gflops_fp64(cpus, duration_ms);
+                          });
+        add_smt_precision("fp32", "gflops",
+                          [](const std::vector<int>& cpus, double duration_ms) {
+                            return measure_gflops_fp32(cpus, duration_ms);
+                          });
+        add_smt_precision("int64", "gops",
+                          [](const std::vector<int>& cpus, double duration_ms) {
+                            return measure_gops_int64(cpus, duration_ms);
+                          });
+        if (!smt.empty()) {
+          add_fact(facts, collector, "multithread_smt_scaling", std::move(smt),
+                   "table", FactStatus::Ok, source);
+        } else {
+          add_fact(facts, collector, "multithread_smt_scaling", nullptr, "table",
+                   FactStatus::NotAvailable, source);
+        }
+      }
+    }
   }
 
   if (need_cache_latency || need_cache_read || need_cache_write) {

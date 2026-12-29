@@ -14,6 +14,13 @@ struct RuntimeDispatchOptions {
   std::string mode = "request";
   long long sample_window_ms = 100;
   int core_to_core_max_cpus = 16;
+  std::vector<int> multithread_thread_counts = {1, 2, 4, 8, 16};
+  int multithread_duration_ms = 10;
+  std::string multithread_placement = "core_first";
+  std::string disk_benchmark_directory = "/var/tmp";
+  long long disk_benchmark_file_size_bytes = 16LL * 1024LL * 1024LL;
+  int disk_benchmark_duration_ms = 200;
+  bool disk_benchmark_allow_write = false;
 };
 
 // Independent wrapper for a dynamic CPU fact snapshot. Unlike the static

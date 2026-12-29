@@ -20,6 +20,7 @@ struct TopologyObject {
   std::vector<TopologyObject> children;
   std::vector<TopologyObject> caches;
   std::vector<TopologyObject> memory_children;
+  std::vector<TopologyObject> storage_children;
 };
 
 struct TopologyLayer {

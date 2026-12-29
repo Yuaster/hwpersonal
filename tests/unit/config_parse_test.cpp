@@ -113,6 +113,48 @@ int main() {
   if (performance.load(performance_path)) {
     return 22;
   }
+  if (!write_file(performance_path,
+                  R"({"version":"0.1","core_to_core_latency":{"max_cpus":8},"multithread":{"thread_counts":[4,1,2,2],"duration_ms":25,"placement":"allowed_order"}})")) {
+    return 23;
+  }
+  if (!performance.load(performance_path) ||
+      performance.multithread_thread_counts() != std::vector<int>({1, 2, 4}) ||
+      performance.multithread_duration_ms() != 25 ||
+      performance.multithread_placement() != "allowed_order") {
+    return 24;
+  }
+  if (!write_file(performance_path,
+                  R"({"multithread":{"placement":"invalid"}})")) {
+    return 27;
+  }
+  if (performance.load(performance_path)) {
+    return 28;
+  }
+  if (!write_file(performance_path,
+                  R"({"multithread":{"thread_counts":[0,2],"duration_ms":10}})")) {
+    return 25;
+  }
+  if (performance.load(performance_path)) {
+    return 26;
+  }
+  if (!write_file(performance_path,
+                  R"({"disk_benchmark":{"directory":"/var/tmp","file_size_bytes":8192,"duration_ms":50,"allow_write":true}})")) {
+    return 29;
+  }
+  if (!performance.load(performance_path) ||
+      performance.disk_benchmark_directory() != "/var/tmp" ||
+      performance.disk_benchmark_file_size_bytes() != 8192 ||
+      performance.disk_benchmark_duration_ms() != 50 ||
+      !performance.disk_benchmark_allow_write()) {
+    return 30;
+  }
+  if (!write_file(performance_path,
+                  R"({"disk_benchmark":{"file_size_bytes":1024}})")) {
+    return 31;
+  }
+  if (performance.load(performance_path)) {
+    return 32;
+  }
   std::remove(performance_path.c_str());
 
   std::remove(config_path.c_str());

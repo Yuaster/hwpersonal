@@ -19,7 +19,7 @@ int main() {
   const auto traits = hwpersonal::build_traits_layer(result.facts);
   if (traits.data.empty() || !traits.data.contains("cpu_arch") ||
       !traits.data.contains("cpu_cores") || !traits.data.contains("cache_l3") ||
-      !traits.data.contains("cpu_mapping")) {
+      !traits.data.contains("cpu_mapping") || !traits.data.contains("disk_devices")) {
     return 3;
   }
   if (traits.source_facts.facts.size() != result.facts.facts.size()) {

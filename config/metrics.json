@@ -67,6 +67,13 @@
       "sustained_gflops_fp64": true,
       "sustained_gflops_fp32": true,
       "sustained_gops_int64": true,
+      "multithread_gflops_fp64": true,
+      "multithread_gflops_fp32": true,
+      "multithread_gops_int64": true,
+      "multithread_scaling_summary": true,
+      "multithread_measurement_context": true,
+      "multithread_placement": true,
+      "multithread_smt_scaling": true,
       "cache_latency_ns": true,
       "cache_read_bandwidth_gbps": true,
       "cache_write_bandwidth_gbps": true,
@@ -87,6 +94,25 @@
       "numa_node_memory_bytes": true,
       "numa_node_hugepages": true,
       "numa_weighted_interleave_weights": true
+    },
+    "disk_io_runtime": {
+      "sample_window_ms": true,
+      "disk_io_counters": true,
+      "disk_io_rates": true,
+      "cgroup_io_stat": true,
+      "cgroup_io_max": true,
+      "cgroup_io_weight": true,
+      "io_pressure": true
+    },
+    "disk_space_runtime": {
+      "sample_window_ms": true,
+      "filesystems": true
+    },
+    "disk_health_runtime": {
+      "disk_health": true
+    },
+    "disk_performance_runtime": {
+      "disk_performance": false
     }
   }
 }

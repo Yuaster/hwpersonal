@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "hwpersonal/platform/linux/storage.hpp"
+
 namespace hwpersonal::platform::linux {
 
 struct CpuTimes {
@@ -132,6 +134,12 @@ class RuntimeSampleCache {
 
   const std::optional<std::pair<ProcStatSample, ProcStatSample>>& proc_stat_pair() const;
   const std::optional<std::pair<CgroupCpuStat, CgroupCpuStat>>& cgroup_cpu_stat_pair() const;
+  const std::optional<
+      std::pair<std::map<std::string, DiskIoStats>, std::map<std::string, DiskIoStats>>>&
+  diskstats_pair() const;
+  const std::optional<std::pair<std::map<std::string, CgroupIoStat>,
+                                 std::map<std::string, CgroupIoStat>>>&
+  cgroup_io_stat_pair() const;
 
  private:
   void ensure_sampled() const;
@@ -140,6 +148,12 @@ class RuntimeSampleCache {
   mutable bool sampled_ = false;
   mutable std::optional<std::pair<ProcStatSample, ProcStatSample>> proc_stat_pair_;
   mutable std::optional<std::pair<CgroupCpuStat, CgroupCpuStat>> cgroup_stat_pair_;
+  mutable std::optional<
+      std::pair<std::map<std::string, DiskIoStats>, std::map<std::string, DiskIoStats>>>
+      diskstats_pair_;
+  mutable std::optional<std::pair<std::map<std::string, CgroupIoStat>,
+                                   std::map<std::string, CgroupIoStat>>>
+      cgroup_io_stat_pair_;
 };
 
 }  // namespace hwpersonal::platform::linux
