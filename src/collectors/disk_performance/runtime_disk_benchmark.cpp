@@ -7,6 +7,26 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
+#ifdef _WIN32
+namespace hwpersonal {
+
+DiskPerformanceRuntimeCollector::DiskPerformanceRuntimeCollector()
+    : RuntimeCollectorBase("disk_performance_runtime") {}
+
+FactList DiskPerformanceRuntimeCollector::run(
+    const CollectionConfig& config,
+    const RuntimeCollectionContext& context) const {
+  (void)context;
+  FactList facts;
+  const std::string collector = "disk_performance_runtime";
+  if (!config.enabled(collector, "disk_performance")) return facts;
+  add_fact(facts, collector, "disk_performance", nullptr, "table",
+           FactStatus::NotAvailable, "platform:file-benchmark");
+  return facts;
+}
+
+}  // namespace hwpersonal
+#else
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -299,3 +319,4 @@ FactList DiskPerformanceRuntimeCollector::run(
 }
 
 }  // namespace hwpersonal
+#endif

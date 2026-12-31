@@ -61,7 +61,11 @@ void add_fact(FactList& facts,
 std::string utc_timestamp_now() {
   const std::time_t now = std::time(nullptr);
   std::tm tm{};
+#if defined(_WIN32)
+  gmtime_s(&tm, &now);
+#else
   gmtime_r(&now, &tm);
+#endif
   std::ostringstream out;
   out << std::put_time(&tm, "%Y-%m-%dT%H:%M:%SZ");
   return out.str();

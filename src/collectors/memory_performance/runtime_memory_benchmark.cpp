@@ -7,8 +7,6 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <sched.h>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -23,12 +21,8 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/memory.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
-#include "hwpersonal/platform/linux/pmu.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -37,8 +31,8 @@ using Clock = std::chrono::steady_clock;
 
 std::vector<int> order_cpus_core_first(const std::vector<int>& allowed) {
   if (allowed.empty()) return {};
-  const auto entries = platform::linux::read_cpu_topology();
-  std::map<int, const platform::linux::CpuTopologyEntry*> by_cpu;
+  const auto entries = platform::read_cpu_topology();
+  std::map<int, const platform::CpuTopologyEntry*> by_cpu;
   for (const auto& entry : entries) by_cpu[entry.cpu] = &entry;
   using Key = std::tuple<int, int, int, int>;
   std::map<Key, std::vector<int>> groups;
@@ -78,23 +72,6 @@ std::vector<int> order_cpus_core_first(const std::vector<int>& allowed) {
   return ordered;
 }
 
-bool pin_current_thread(int cpu) {
-#if defined(__linux__)
-  if (cpu < 0) return false;
-  const int ncpus = cpu + 1;
-  const size_t setsize = CPU_ALLOC_SIZE(ncpus);
-  cpu_set_t* set = CPU_ALLOC(ncpus);
-  if (set == nullptr) return false;
-  CPU_ZERO_S(setsize, set);
-  CPU_SET_S(cpu, setsize, set);
-  const int rc = sched_setaffinity(0, setsize, set);
-  CPU_FREE(set);
-  return rc == 0;
-#else
-  (void)cpu;
-  return false;
-#endif
-}
 
 struct StreamStats {
   double mbps = 0.0;
@@ -181,7 +158,7 @@ double measure_parallel_stream(const std::vector<uint64_t>& a,
   std::vector<uint64_t> passes(static_cast<size_t>(count), 0);
 
   auto worker = [&](int index) {
-    if (!pin_current_thread(cpus[static_cast<size_t>(index)])) {
+    if (!platform::bind_current_thread_to_cpu(cpus[static_cast<size_t>(index)])) {
       failed.store(true, std::memory_order_release);
       ready.fetch_add(1, std::memory_order_acq_rel);
       return;
@@ -331,7 +308,7 @@ std::optional<JsonValue> measure_numa_placement(size_t elements,
                                                 double duration_ms,
                                                 const std::vector<int>& ordered) {
   if (ordered.empty()) return std::nullopt;
-  const auto nodes = platform::linux::read_numa_nodes();
+  const auto nodes = platform::read_numa_nodes();
   if (nodes.empty()) return std::nullopt;
   const std::set<int> ordered_set(ordered.begin(), ordered.end());
   struct CpuChoice {
@@ -360,8 +337,8 @@ std::optional<JsonValue> measure_numa_placement(size_t elements,
                             int memory_node) -> std::optional<JsonValue> {
     std::optional<JsonValue> row;
     std::thread worker([&]() {
-      if (!platform::linux::bind_current_thread_memory_node(memory_node)) return;
-      if (!pin_current_thread(cpu)) return;
+      if (!platform::bind_current_thread_memory_node(memory_node)) return;
+      if (!platform::bind_current_thread_to_cpu(cpu)) return;
       std::vector<uint64_t> a(elements), b(elements), c(elements);
       for (size_t i = 0; i < elements; ++i) {
         a[i] = i + 1;
@@ -407,14 +384,14 @@ std::optional<JsonValue> measure_memory_pmu(size_t working_elements,
   if (elements < 1024) return std::nullopt;
   std::optional<JsonValue> result;
   std::thread worker([&]() {
-    const bool pinned = !ordered.empty() && pin_current_thread(ordered.front());
+    const bool pinned = !ordered.empty() && platform::bind_current_thread_to_cpu(ordered.front());
     std::vector<uint32_t> next(elements);
     const uint32_t mask = static_cast<uint32_t>(elements - 1);
     for (size_t i = 0; i < elements; ++i) {
       next[i] = static_cast<uint32_t>((i * 2654435761ULL + 12345ULL) & mask);
     }
-    const auto events = platform::linux::default_memory_pmu_events();
-    const auto measurement = platform::linux::measure_perf_events(events, [&]() {
+    const auto events = platform::default_memory_pmu_events();
+    const auto measurement = platform::measure_perf_events(events, [&]() {
       const auto start = Clock::now();
       const auto end = start + std::chrono::duration_cast<Clock::duration>(
                                   std::chrono::duration<double, std::milli>(duration_ms));
@@ -517,7 +494,7 @@ FactList MemoryPerformanceRuntimeCollector::run(
       std::max<long long>(1024, (requested_bytes / 3) / static_cast<long long>(sizeof(uint64_t))));
   const size_t actual_bytes = elements * sizeof(uint64_t) * 3;
   const double duration_ms = static_cast<double>(context.memory_benchmark_duration_ms);
-  const auto allowed = platform::linux::read_allowed_cpus();
+  const auto allowed = platform::read_allowed_cpus();
   const auto ordered = order_cpus_core_first(allowed);
 
   if (need_performance) {
@@ -563,7 +540,7 @@ FactList MemoryPerformanceRuntimeCollector::run(
       result["thread_placement"] = "core_first";
       LatencyStats latency;
       std::thread latency_worker([&]() {
-        if (!pin_current_thread(ordered.front())) return;
+        if (!platform::bind_current_thread_to_cpu(ordered.front())) return;
         latency = measure_pointer_chase_stats_on_current_thread(elements, duration_ms);
       });
       latency_worker.join();

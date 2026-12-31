@@ -1,7 +1,7 @@
 #include <cstdint>
 #include <vector>
 
-#include "hwpersonal/platform/linux/memory.hpp"
+#include "hwpersonal/platform/memory.hpp"
 
 namespace {
 
@@ -47,7 +47,7 @@ int main() {
   dmi.insert(dmi.end(), terminator.begin(), terminator.end());
 
   const auto dimms =
-      hwpersonal::platform::linux::parse_smbios_memory_devices(dmi);
+      hwpersonal::platform::parse_smbios_memory_devices(dmi);
   if (!dimms || dimms->size() != 1) return 1;
   const auto& dimm = dimms->front();
   if (dimm.size_bytes != 16384LL * 1024LL * 1024LL) return 2;
@@ -57,7 +57,7 @@ int main() {
   if (dimm.memory_technology != 3) return 6;
 
   const auto channels =
-      hwpersonal::platform::linux::parse_smbios_memory_channel_count(dmi);
+      hwpersonal::platform::parse_smbios_memory_channel_count(dmi);
   if (!channels || *channels != 1) return 7;
   return 0;
 }

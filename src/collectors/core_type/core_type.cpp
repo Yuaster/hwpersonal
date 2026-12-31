@@ -7,8 +7,8 @@
 
 #include "hwpersonal/collectors.hpp"
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -16,8 +16,8 @@ CoreTypeCollector::CoreTypeCollector() : CollectorBase("core_type") {}
 
 FactList CoreTypeCollector::run(const CollectionConfig& config) const {
   FactList facts;
-  const auto online = platform::linux::online_cpus();
-  const auto sets = platform::linux::read_core_type_cpu_sets();
+  const auto online = platform::online_cpus();
+  const auto sets = platform::read_core_type_cpu_sets();
   const bool hybrid = sets.hybrid;
 
   if (config.enabled("core_type", "core_types")) {

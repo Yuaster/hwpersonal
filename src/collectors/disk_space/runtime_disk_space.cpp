@@ -6,8 +6,6 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <sys/statvfs.h>
-
 #include <algorithm>
 #include <map>
 #include <set>
@@ -15,8 +13,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/storage.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -52,36 +50,24 @@ FactList DiskSpaceRuntimeCollector::run(
 
   if (config.enabled(collector, "filesystems")) {
     std::map<std::pair<int, int>, std::string> block_names;
-    for (const auto& device : platform::linux::read_block_devices()) {
+    for (const auto& device : platform::read_block_devices()) {
       if (device.major >= 0 && device.minor >= 0) {
         block_names[{device.major, device.minor}] = device.name;
       }
     }
 
     JsonValue rows = JsonValue::array();
-    for (const auto& mount : platform::linux::read_mount_info()) {
+    for (const auto& mount : platform::read_mount_info()) {
       if (mount.mount_point.empty() || excluded_fs_type(mount.fs_type)) continue;
-      struct statvfs st {};
-      if (statvfs(mount.mount_point.c_str(), &st) != 0) continue;
-      const unsigned long long fragment =
-          st.f_frsize > 0 ? static_cast<unsigned long long>(st.f_frsize)
-                          : static_cast<unsigned long long>(st.f_bsize);
-      if (fragment == 0) continue;
-      const long long total_bytes =
-          static_cast<long long>(static_cast<unsigned long long>(st.f_blocks) * fragment);
-      const long long free_bytes =
-          static_cast<long long>(static_cast<unsigned long long>(st.f_bfree) * fragment);
-      const long long available_bytes =
-          static_cast<long long>(static_cast<unsigned long long>(st.f_bavail) * fragment);
-      const long long used_bytes = total_bytes - free_bytes;
-      const bool read_only =
-          (mount.options.find("ro") != std::string::npos &&
-           (mount.options == "ro" ||
-            mount.options.rfind("ro,", 0) == 0 ||
-            mount.options.find(",ro") != std::string::npos)) ||
-          (mount.super_options == "ro" ||
-           mount.super_options.rfind("ro,", 0) == 0 ||
-           mount.super_options.find(",ro") != std::string::npos);
+      const auto space =
+          platform::read_filesystem_space(mount.mount_point, mount.options,
+                                          mount.super_options);
+      if (!space || space->fragment_size_bytes <= 0) continue;
+      const long long used_bytes = space->total_bytes - space->free_bytes;
+      const long long used_inodes =
+          space->total_inodes > 0
+              ? std::max(0LL, space->total_inodes - space->free_inodes)
+              : 0;
 
       JsonValue row = JsonValue::object();
       row["device"] = mount.source;
@@ -91,32 +77,27 @@ FactList DiskSpaceRuntimeCollector::run(
       row["fs_type"] = mount.fs_type;
       row["major"] = mount.major;
       row["minor"] = mount.minor;
-      row["read_only"] = read_only;
-      row["block_size_bytes"] = static_cast<long long>(st.f_bsize);
-      row["fragment_size_bytes"] = static_cast<long long>(fragment);
-      row["total_bytes"] = total_bytes;
-      row["free_bytes"] = free_bytes;
-      row["available_bytes"] = available_bytes;
+      row["read_only"] = space->read_only;
+      row["block_size_bytes"] = space->block_size_bytes;
+      row["fragment_size_bytes"] = space->fragment_size_bytes;
+      row["total_bytes"] = space->total_bytes;
+      row["free_bytes"] = space->free_bytes;
+      row["available_bytes"] = space->available_bytes;
       row["used_bytes"] = used_bytes;
       row["used_percent"] =
-          total_bytes > 0 ? static_cast<double>(used_bytes) * 100.0 /
-                                static_cast<double>(total_bytes)
-                          : 0.0;
-      const long long total_inodes = static_cast<long long>(st.f_files);
-      const long long free_inodes =
-          total_inodes > 0 ? std::max(0LL, static_cast<long long>(st.f_ffree)) : 0;
-      const long long available_inodes =
-          total_inodes > 0 ? std::max(0LL, static_cast<long long>(st.f_favail)) : 0;
-      const long long used_inodes =
-          total_inodes > 0 ? std::max(0LL, total_inodes - free_inodes) : 0;
-      row["total_inodes"] = total_inodes;
-      row["free_inodes"] = free_inodes;
-      row["available_inodes"] = available_inodes;
+          space->total_bytes > 0
+              ? static_cast<double>(used_bytes) * 100.0 /
+                    static_cast<double>(space->total_bytes)
+              : 0.0;
+      row["total_inodes"] = space->total_inodes;
+      row["free_inodes"] = space->free_inodes;
+      row["available_inodes"] = space->available_inodes;
       row["used_inodes"] = used_inodes;
       row["inodes_used_percent"] =
-          total_inodes > 0 ? static_cast<double>(used_inodes) * 100.0 /
-                                 static_cast<double>(total_inodes)
-                           : 0.0;
+          space->total_inodes > 0
+              ? static_cast<double>(used_inodes) * 100.0 /
+                    static_cast<double>(space->total_inodes)
+              : 0.0;
       rows.push_back(std::move(row));
     }
     if (!rows.empty()) {

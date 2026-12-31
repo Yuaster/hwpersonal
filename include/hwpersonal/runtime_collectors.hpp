@@ -7,7 +7,7 @@
 #include "hwpersonal/config.hpp"
 #include "hwpersonal/fact.hpp"
 
-namespace hwpersonal::platform::linux {
+namespace hwpersonal::platform {
 class RuntimeSampleCache;
 }
 
@@ -27,7 +27,7 @@ struct RuntimeCollectionContext {
   long long memory_benchmark_working_set_bytes = 64LL * 1024LL * 1024LL;
   int memory_benchmark_duration_ms = 200;
   std::vector<int> memory_benchmark_thread_counts = {1, 2, 4, 8, 16};
-  std::shared_ptr<platform::linux::RuntimeSampleCache> sample_cache;
+  std::shared_ptr<platform::RuntimeSampleCache> sample_cache;
 };
 
 class RuntimeCollector {

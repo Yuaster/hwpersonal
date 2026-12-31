@@ -28,9 +28,7 @@
 #include <cstring>
 #include <string>
 
-#if defined(__x86_64__) || defined(__i386__)
-#include <cpuid.h>
-#endif
+#include "hwpersonal/platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {
@@ -65,7 +63,7 @@ std::map<std::string, bool> empty_flags() {
   return flags;
 }
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 
 // ---------------------------------------------------------------------------
 // Copied from cpu_features include/internal/bit_utils.h.
@@ -92,17 +90,12 @@ struct Leaf {
 
 Leaf GetCpuidLeaf(uint32_t leaf_id, int ecx) {
   Leaf leaf;
-  __cpuid_count(leaf_id, ecx, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
+  detail::cpuid_count(leaf_id, static_cast<std::uint32_t>(ecx), leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
   return leaf;
 }
 
 uint32_t GetXCR0Eax(void) {
-  uint32_t eax, edx;
-  /* named form of xgetbv not supported on OSX, so must use byte form, see:
-     https://github.com/asmjit/asmjit/issues/78
-   */
-  __asm(".byte 0x0F, 0x01, 0xd0" : "=a"(eax), "=d"(edx) : "c"(0));
-  return eax;
+  return detail::xgetbv_eax();
 }
 
 static const Leaf kEmptyLeaf{};
@@ -457,7 +450,7 @@ static void ParseExtraAMDCpuId(const Leaves& leaves, X86Features& info,
 std::map<std::string, bool> read_isa_flags() {
   auto flags = empty_flags();
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
   const Leaves leaves = ReadLeaves();
   const Leaf leaf_1 = leaves.leaf_1;
   const uint32_t family = ExtractBitRange(leaf_1.eax, 11, 8) +
@@ -561,7 +554,7 @@ std::map<std::string, bool> read_isa_flags() {
 
 AmxTileInfo read_amx_tile_info() {
   AmxTileInfo info;
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
   const Leaf leaf_0 = GetCpuidLeaf(0, 0);
   if (leaf_0.eax < 0x1DU) {
     return info;

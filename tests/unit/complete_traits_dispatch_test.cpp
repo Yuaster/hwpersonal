@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "test_paths.hpp"
 #include <fstream>
 #include <string>
 #include <utility>
@@ -120,7 +121,7 @@ int main() {
     return 13;
   }
 
-  const std::string path = "/tmp/hwpersonal_complete_traits_test.json";
+  const std::string path = temp_test_path("hwpersonal_complete_traits_test.json");
   std::string error;
   if (!hwpersonal::save_complete_traits_layer_file(result.traits, path, &error)) {
     return 14;
@@ -148,8 +149,8 @@ int main() {
     return 20;
   }
 
-  const std::string static_path = "/tmp/hwpersonal_complete_static_facts_test.json";
-  const std::string runtime_path = "/tmp/hwpersonal_complete_runtime_test.json";
+  const std::string static_path = temp_test_path("hwpersonal_complete_static_facts_test.json");
+  const std::string runtime_path = temp_test_path("hwpersonal_complete_runtime_test.json");
   if (!hwpersonal::save_fact_layer_file(static_result.facts, static_path, &error) ||
       !hwpersonal::save_runtime_snapshot_file(runtime_result.snapshot, runtime_path,
                                               &error)) {

@@ -23,15 +23,12 @@
 #include <string>
 #include <vector>
 
-#if defined(__x86_64__) || defined(__i386__)
-#include <cpuid.h>
-#include <sched.h>
-#endif
+#include "hwpersonal/platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 
 struct Leaf {
   uint32_t eax, ebx, ecx, edx;
@@ -39,7 +36,7 @@ struct Leaf {
 
 Leaf cpuid_leaf(uint32_t leaf_id, uint32_t subleaf) {
   Leaf leaf{};
-  __cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
+  detail::cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
   return leaf;
 }
 
@@ -237,7 +234,7 @@ bool read_current_cpu_topology(CpuidTopologyEntry& out) {
 
 std::vector<CpuidTopologyEntry> read_cpuid_topology(const std::vector<int>& cpus) {
   std::vector<CpuidTopologyEntry> entries;
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
   if (cpus.empty()) {
     return entries;
   }
@@ -284,7 +281,7 @@ std::vector<CpuidTopologyEntry> read_cpuid_topology(const std::vector<int>& cpus
 
 std::vector<CpuidCoreTypeEntry> read_cpuid_hybrid_core_types(const std::vector<int>& cpus) {
   std::vector<CpuidCoreTypeEntry> entries;
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
   if (cpus.empty()) {
     return entries;
   }

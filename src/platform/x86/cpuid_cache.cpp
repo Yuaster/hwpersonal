@@ -20,14 +20,12 @@
 #include <cstring>
 #include <string>
 
-#if defined(__x86_64__) || defined(__i386__)
-#include <cpuid.h>
-#endif
+#include "hwpersonal/platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {
 
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
 
 struct Leaf {
   uint32_t eax, ebx, ecx, edx;
@@ -35,7 +33,7 @@ struct Leaf {
 
 Leaf cpuid_leaf(uint32_t leaf_id, uint32_t subleaf) {
   Leaf leaf{};
-  __cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
+  detail::cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
   return leaf;
 }
 
@@ -177,7 +175,7 @@ void read_intel_caches(std::vector<CpuidCacheInfo>& caches, bool is_knl) {
 
 std::vector<CpuidCacheInfo> read_cpuid_caches() {
   std::vector<CpuidCacheInfo> caches;
-#if defined(__x86_64__) || defined(__i386__)
+#if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
   const Leaf leaf_0 = cpuid_leaf(0, 0);
   const uint32_t highest_cpuid = leaf_0.eax;
   const std::string vendor = read_vendor();

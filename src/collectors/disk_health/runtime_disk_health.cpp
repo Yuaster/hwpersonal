@@ -11,9 +11,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/storage.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -117,7 +116,7 @@ void parse_ata_attributes(const JsonValue& root, JsonValue& row) {
   }
 }
 
-JsonValue probe_device(const platform::linux::BlockDeviceInfo& device,
+JsonValue probe_device(const platform::BlockDeviceInfo& device,
                        const std::string& smartctl_path) {
   JsonValue row = JsonValue::object();
   row["available"] = false;
@@ -126,12 +125,12 @@ JsonValue probe_device(const platform::linux::BlockDeviceInfo& device,
     row["reason"] = "smartctl not found";
     return row;
   }
-  if (!platform::linux::path_exists(device.path)) {
+  if (!platform::path_exists(device.path)) {
     row["reason"] = "device node missing";
     return row;
   }
   const auto output =
-      platform::linux::run_command_capture({smartctl_path, "--json", "-a", device.path});
+      platform::run_command_capture({smartctl_path, "--json", "-a", device.path});
   if (!output || output->empty()) {
     row["reason"] = "smartctl failed";
     return row;
@@ -210,8 +209,8 @@ FactList DiskHealthRuntimeCollector::run(
   const std::string collector = "disk_health_runtime";
   if (!config.enabled(collector, "disk_health")) return facts;
 
-  const auto devices = platform::linux::read_block_devices();
-  std::vector<const platform::linux::BlockDeviceInfo*> targets;
+  const auto devices = platform::read_block_devices();
+  std::vector<const platform::BlockDeviceInfo*> targets;
   for (const auto& device : devices) {
     if (device.device_type == "partition" || device.device_type == "dm" ||
         device.device_type == "md") {
@@ -220,7 +219,7 @@ FactList DiskHealthRuntimeCollector::run(
     targets.push_back(&device);
   }
 
-  const auto smartctl = platform::linux::find_executable("smartctl");
+  const auto smartctl = platform::find_executable("smartctl");
   JsonValue table = JsonValue::object();
   for (const auto* device : targets) {
     table[device->name] = probe_device(*device, smartctl.value_or(""));

@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "test_paths.hpp"
 #include <fstream>
 #include <string>
 
@@ -20,8 +21,8 @@ int main() {
     return 2;
   }
 
-  const std::string facts_path = "/tmp/hwpersonal_traits_dispatch_facts.json";
-  const std::string traits_path = "/tmp/hwpersonal_traits_dispatch_traits.json";
+  const std::string facts_path = temp_test_path("hwpersonal_traits_dispatch_facts.json");
+  const std::string traits_path = temp_test_path("hwpersonal_traits_dispatch_traits.json");
   std::string error;
   if (!hwpersonal::save_fact_layer_file(fact_result.facts, facts_path, &error)) {
     return 3;
@@ -90,7 +91,7 @@ int main() {
     return 16;
   }
 
-  const auto missing = traits_bus.dispatch_from_file("/tmp/hwpersonal_missing_facts.json");
+  const auto missing = traits_bus.dispatch_from_file(temp_test_path("hwpersonal_missing_facts.json"));
   if (missing.errors.empty()) {
     return 13;
   }

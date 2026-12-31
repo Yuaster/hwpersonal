@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "test_paths.hpp"
 #include <fstream>
 #include <string>
 
@@ -20,7 +21,7 @@ bool write_file(const std::string& path, const std::string& content) {
 }  // namespace
 
 int main() {
-  const std::string config_path = "/tmp/hwpersonal_dispatch_bus_test.json";
+  const std::string config_path = temp_test_path("hwpersonal_dispatch_bus_test.json");
   const std::string config_text = R"({
     "version": "0.1",
     "default_enabled": true,

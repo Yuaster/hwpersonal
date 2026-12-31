@@ -21,8 +21,6 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <unistd.h>
-
 #include <cstdlib>
 #include <map>
 #include <optional>
@@ -30,14 +28,13 @@
 #include <utility>
 #include <vector>
 
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 namespace {
 
-long long sum_times(const platform::linux::CpuTimes& t) {
+long long sum_times(const platform::CpuTimes& t) {
   return t.user + t.nice + t.system + t.idle + t.iowait + t.irq + t.softirq + t.steal;
 }
 
@@ -59,8 +56,8 @@ FactList CpuUtilizationRuntimeCollector::run(
 
   auto pair = context.sample_cache ? context.sample_cache->proc_stat_pair()
                                    : std::optional<std::pair<
-                                         platform::linux::ProcStatSample,
-                                         platform::linux::ProcStatSample>>{};
+                                         platform::ProcStatSample,
+                                         platform::ProcStatSample>>{};
 
   JsonValue per_user = JsonValue::object();
   JsonValue per_system = JsonValue::object();
@@ -130,8 +127,8 @@ FactList CpuUtilizationRuntimeCollector::run(
     }
   }
 
-  const auto load = platform::linux::read_loadavg();
-  auto add_load = [&](const char* metric, double platform::linux::LoadAverageSample::*member) {
+  const auto load = platform::read_loadavg();
+  auto add_load = [&](const char* metric, double platform::LoadAverageSample::*member) {
     if (!config.enabled(collector, metric)) return;
     if (load) {
       add_fact(facts, collector, metric, (*load).*member, "load", FactStatus::Ok,
@@ -141,16 +138,16 @@ FactList CpuUtilizationRuntimeCollector::run(
                "procfs:/proc/loadavg");
     }
   };
-  add_load("loadavg_1m", &platform::linux::LoadAverageSample::load1);
-  add_load("loadavg_5m", &platform::linux::LoadAverageSample::load5);
-  add_load("loadavg_15m", &platform::linux::LoadAverageSample::load15);
+  add_load("loadavg_1m", &platform::LoadAverageSample::load1);
+  add_load("loadavg_5m", &platform::LoadAverageSample::load5);
+  add_load("loadavg_15m", &platform::LoadAverageSample::load15);
 
   const auto latest_stat =
-      pair ? std::optional<platform::linux::ProcStatSample>(pair->second)
-           : platform::linux::read_proc_stat();
+      pair ? std::optional<platform::ProcStatSample>(pair->second)
+           : platform::read_proc_stat();
 
   if (config.enabled(collector, "cpu_seconds_total")) {
-    long long ticks = sysconf(_SC_CLK_TCK);
+    long long ticks = platform::clock_ticks_per_second();
     if (ticks <= 0) ticks = 100;
     JsonValue seconds = JsonValue::object();
     if (latest_stat) {
@@ -178,29 +175,14 @@ FactList CpuUtilizationRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "cpu_online")) {
-    JsonValue online = JsonValue::object();
-    // Mirror node_exporter: online stats are only available when the kernel
-    // exposes per-CPU online files (cpu0/online is the presence probe).
-    if (platform::linux::path_exists("/sys/devices/system/cpu/cpu0/online")) {
-      for (const auto& entry : platform::linux::list_directory("/sys/devices/system/cpu")) {
-        if (entry.rfind("cpu", 0) != 0 || entry.size() <= 3) continue;
-        char* end = nullptr;
-        (void)std::strtoul(entry.c_str() + 3, &end, 10);
-        if (end == entry.c_str() + 3 || *end != '\0') continue;
-        bool is_online = false;
-        if (const auto text = platform::linux::read_text_file(
-                "/sys/devices/system/cpu/" + entry + "/online")) {
-          is_online = std::atoi(text->c_str()) != 0;
-        }
-        online[entry] = is_online;
-      }
-    }
-    if (!online.empty()) {
-      add_fact(facts, collector, "cpu_online", std::move(online), "table", FactStatus::Ok,
-               "sysfs:/sys/devices/system/cpu/cpu*/online");
+    if (const auto online = platform::read_cpu_online_map()) {
+      JsonValue table = JsonValue::object();
+      for (const auto& [name, value] : *online) table[name] = value;
+      add_fact(facts, collector, "cpu_online", std::move(table), "table",
+               FactStatus::Ok, "platform:cpu_online");
     } else {
       add_fact(facts, collector, "cpu_online", nullptr, "table",
-               FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/cpu*/online");
+               FactStatus::NotAvailable, "platform:cpu_online");
     }
   }
 
@@ -223,7 +205,7 @@ FactList CpuUtilizationRuntimeCollector::run(
     }
   }
   if (config.enabled(collector, "runqueue_per_cpu")) {
-    const auto online = platform::linux::online_cpus();
+    const auto online = platform::online_cpus();
     if (latest_stat && latest_stat->procs_running >= 0 && !online.empty()) {
       add_fact(facts, collector, "runqueue_per_cpu",
                static_cast<double>(latest_stat->procs_running) /

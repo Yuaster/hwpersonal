@@ -1,7 +1,6 @@
-#include <sched.h>
-
 #include <vector>
 
+#include "hwpersonal/platform/api.hpp"
 #include "hwpersonal/platform/x86/cpuid_cache.hpp"
 #include "hwpersonal/platform/x86/cpuid_topology.hpp"
 
@@ -16,27 +15,18 @@ int main() {
     }
   }
 
-  cpu_set_t set;
-  CPU_ZERO(&set);
-  if (sched_getaffinity(0, sizeof(set), &set) != 0) {
+  const auto allowed = hwpersonal::platform::read_allowed_cpus();
+  if (allowed.empty()) {
     return 0;
   }
-  int cpu = -1;
-  for (int i = 0; i < CPU_SETSIZE; ++i) {
-    if (CPU_ISSET(i, &set)) {
-      cpu = i;
-      break;
-    }
-  }
-  if (cpu < 0) {
-    return 3;
-  }
-
-  const auto topology = hwpersonal::platform::x86::read_cpuid_topology({cpu});
+  const int cpu = allowed.front();
+  const auto topology =
+      hwpersonal::platform::x86::read_cpuid_topology({cpu});
   if (topology.size() != 1 || topology[0].cpu != cpu) {
     return 4;
   }
-  const auto core_types = hwpersonal::platform::x86::read_cpuid_hybrid_core_types({cpu});
+  const auto core_types =
+      hwpersonal::platform::x86::read_cpuid_hybrid_core_types({cpu});
   if (core_types.size() != 1 || core_types[0].cpu != cpu) {
     return 5;
   }

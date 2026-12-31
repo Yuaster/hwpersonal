@@ -7,10 +7,10 @@
 
 #include "hwpersonal/normalize.hpp"
 #include "hwpersonal/persistence.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
 #include "hwpersonal/utils/collector_helpers.hpp"
 #include "hwpersonal/utils/file_io.hpp"
 #include "hwpersonal/validate.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -113,7 +113,7 @@ RuntimeDispatchResult RuntimeFactDispatchBus::dispatch(
   context.memory_benchmark_duration_ms = options.memory_benchmark_duration_ms;
   context.memory_benchmark_thread_counts = options.memory_benchmark_thread_counts;
   context.sample_cache =
-      std::make_shared<platform::linux::RuntimeSampleCache>(options.sample_window_ms);
+      std::make_shared<platform::RuntimeSampleCache>(options.sample_window_ms);
 
   auto run_one = [&](const RuntimeCollectorPtr& entry) {
     if (entry == nullptr) {

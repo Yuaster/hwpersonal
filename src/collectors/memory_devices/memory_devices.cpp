@@ -15,9 +15,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/memory.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -41,7 +40,7 @@ FactList MemoryDevicesCollector::run(const CollectionConfig& config) const {
   const bool need_summary = config.enabled("memory_devices", "memory_summary");
   if (!need_devices && !need_summary) return facts;
 
-  const auto dimms = platform::linux::read_smbios_memory_devices();
+  const auto dimms = platform::read_smbios_memory_devices();
   const char* source =
       "sysfs:/sys/firmware/dmi/tables/DMI,SMBIOS:type16/type17/type37";
 
@@ -111,9 +110,9 @@ FactList MemoryDevicesCollector::run(const CollectionConfig& config) const {
         }
         if (!dimm.device_type_name.empty()) ++type_counts[dimm.device_type_name];
       }
-      const auto channel_count = platform::linux::read_smbios_memory_channel_count();
+      const auto channel_count = platform::read_smbios_memory_channel_count();
       std::set<int> packages;
-      for (const auto& entry : platform::linux::read_cpu_topology()) {
+      for (const auto& entry : platform::read_cpu_topology()) {
         if (entry.package >= 0) packages.insert(entry.package);
       }
       const int socket_count = static_cast<int>(packages.size());

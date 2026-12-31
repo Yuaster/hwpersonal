@@ -7,12 +7,8 @@
 #include <tuple>
 #include <vector>
 
-#include "hwpersonal/platform/arm64/cpu_identity.hpp"
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
-#include "hwpersonal/platform/x86/cpu_identity.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -20,7 +16,7 @@ CpuMappingCollector::CpuMappingCollector() : CollectorBase("cpu_mapping") {}
 
 FactList CpuMappingCollector::run(const CollectionConfig& config) const {
   FactList facts;
-  const auto entries = platform::linux::read_cpu_topology();
+  const auto entries = platform::read_cpu_topology();
 
   if (config.enabled("cpu_mapping", "logical_to_physical")) {
     if (!entries.empty()) {
@@ -66,7 +62,7 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
   }
 
   if (config.enabled("cpu_mapping", "allowed_cpuset")) {
-    const auto cpus = platform::linux::read_allowed_cpus();
+    const auto cpus = platform::read_allowed_cpus();
     if (!cpus.empty()) {
       add_fact(facts, "cpu_mapping", "allowed_cpuset", int_vector_to_json(cpus), "list",
                FactStatus::Ok, "sched_getaffinity(0)", "effective");
@@ -77,7 +73,7 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
   }
 
   if (config.enabled("cpu_mapping", "allowed_topology_summary")) {
-    const auto allowed_cpus = platform::linux::read_allowed_cpus();
+    const auto allowed_cpus = platform::read_allowed_cpus();
     const std::set<int> allowed_set(allowed_cpus.begin(), allowed_cpus.end());
     if (allowed_cpus.empty() || entries.empty()) {
       add_fact(facts, "cpu_mapping", "allowed_topology_summary", nullptr, "table",
@@ -117,7 +113,7 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         summary["die_count"] = static_cast<int>(die_pairs.size());
         summary["cluster_count"] = static_cast<int>(cluster_pairs.size());
 
-        const auto nodes = platform::linux::read_numa_nodes();
+        const auto nodes = platform::read_numa_nodes();
         if (!nodes.empty()) {
           std::vector<int> allowed_nodes;
           for (const auto& node : nodes) {
@@ -162,8 +158,8 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
       add_fact(facts, "cpu_mapping", "per_core_details", nullptr, "table",
                FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/cpu*/topology");
     } else {
-      const auto core_sets = platform::linux::read_core_type_cpu_sets();
-      const auto cache_instances = platform::linux::read_cache_instances();
+      const auto core_sets = platform::read_core_type_cpu_sets();
+      const auto cache_instances = platform::read_cache_instances();
       JsonValue rows = JsonValue::array();
       for (auto& [key, group] : groups) {
         (void)key;
@@ -189,22 +185,13 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         }
         row["capacity"] = capacity >= 0 ? JsonValue(capacity) : JsonValue(nullptr);
 
-#if defined(__x86_64__) || defined(__i386__)
-        {
-          const auto identity = platform::x86::read_cpu_identity();
-          if (identity.supported) {
-            row["microarchitecture"] = identity.microarchitecture;
-          }
-        }
-#elif defined(__aarch64__)
         {
           const int cpu = group.logical_cpus.empty() ? 0 : group.logical_cpus.front();
-          const auto identity = platform::arm64::read_cpu_identity(cpu);
+          const auto identity = platform::read_cpu_identity(cpu);
           if (identity.supported) {
             row["microarchitecture"] = identity.microarchitecture;
           }
         }
-#endif
 
         JsonValue core_caches = JsonValue::array();
         for (const auto& cache : cache_instances) {
@@ -248,12 +235,12 @@ FactList CpuMappingCollector::run(const CollectionConfig& config) const {
         std::optional<long long> max_frequency_khz;
         std::optional<long long> base_frequency_mhz;
         for (int cpu : group.logical_cpus) {
-          if (const auto value = platform::linux::read_cpu_max_frequency_khz(cpu)) {
+          if (const auto value = platform::read_cpu_max_frequency_khz(cpu)) {
             if (!max_frequency_khz || *value > *max_frequency_khz) {
               max_frequency_khz = value;
             }
           }
-          if (const auto value = platform::linux::read_cpu_base_frequency_mhz(cpu)) {
+          if (const auto value = platform::read_cpu_base_frequency_mhz(cpu)) {
             if (!base_frequency_mhz || *value > *base_frequency_mhz) {
               base_frequency_mhz = value;
             }

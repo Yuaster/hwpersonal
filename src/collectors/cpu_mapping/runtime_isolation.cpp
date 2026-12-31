@@ -23,10 +23,8 @@
 #include <string>
 #include <vector>
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -41,15 +39,15 @@ FactList CpuIsolationRuntimeCollector::run(
   const std::string collector = "cpu_isolation_runtime";
 
   if (config.enabled(collector, "cpuset_cpus_effective")) {
-    const auto cpuset = platform::linux::read_cgroup_cpuset_effective();
+    const auto cpuset = platform::read_cgroup_cpuset_effective();
     if (cpuset && !cpuset->empty()) {
       add_fact(facts, collector, "cpuset_cpus_effective", int_vector_to_json(*cpuset),
                "list", FactStatus::Ok,
-               "cgroup:" + platform::linux::cgroup_v2_dir().value_or("/sys/fs/cgroup") +
+               "cgroup:" + platform::cgroup_v2_dir().value_or("/sys/fs/cgroup") +
                    "/cpuset.cpus.effective",
                "effective");
     } else {
-      const auto allowed = platform::linux::read_allowed_cpus();
+      const auto allowed = platform::read_allowed_cpus();
       if (!allowed.empty()) {
         add_fact(facts, collector, "cpuset_cpus_effective", int_vector_to_json(allowed),
                  "list", FactStatus::Ok, "sched_getaffinity(0)", "effective");
@@ -61,33 +59,24 @@ FactList CpuIsolationRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "isolated_cpus")) {
-    const auto cpus = platform::linux::read_isolated_cpus();
-    const std::string source =
-        platform::linux::path_exists("/sys/devices/system/cpu/isolated")
-            ? "sysfs:/sys/devices/system/cpu/isolated"
-            : "procfs:/proc/cmdline(isolcpus)";
+    const auto cpus = platform::read_isolated_cpus();
     add_fact(facts, collector, "isolated_cpus", int_vector_to_json(cpus), "list",
-             FactStatus::Ok, source);
+             FactStatus::Ok, "platform:isolated_cpus");
   }
 
   if (config.enabled(collector, "nohz_full_cpus")) {
-    const auto cpus = platform::linux::read_nohz_full_cpus();
-    const std::string source =
-        platform::linux::path_exists("/sys/devices/system/cpu/nohz_full")
-            ? "sysfs:/sys/devices/system/cpu/nohz_full"
-            : "procfs:/proc/cmdline(nohz_full)";
+    const auto cpus = platform::read_nohz_full_cpus();
     add_fact(facts, collector, "nohz_full_cpus", int_vector_to_json(cpus), "list",
-             FactStatus::Ok, source);
+             FactStatus::Ok, "platform:nohz_full_cpus");
   }
 
   if (config.enabled(collector, "smt_active")) {
-    if (const auto active = platform::linux::read_integer_file(
-            "/sys/devices/system/cpu/smt/active")) {
-      add_fact(facts, collector, "smt_active", *active != 0, "bool", FactStatus::Ok,
-               "sysfs:/sys/devices/system/cpu/smt/active");
+    if (const auto active = platform::read_smt_active()) {
+      add_fact(facts, collector, "smt_active", *active, "bool", FactStatus::Ok,
+               "platform:smt_active");
     } else {
       add_fact(facts, collector, "smt_active", nullptr, "bool",
-               FactStatus::NotAvailable, "sysfs:/sys/devices/system/cpu/smt/active");
+               FactStatus::NotAvailable, "platform:smt_active");
     }
   }
 

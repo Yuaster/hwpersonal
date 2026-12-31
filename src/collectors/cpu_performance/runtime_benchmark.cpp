@@ -8,8 +8,6 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <sched.h>
-
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -25,40 +23,21 @@
 #include <utility>
 #include <vector>
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
-bool pin_current_thread(int cpu) {
-#if defined(__linux__)
-  if (cpu < 0) return false;
-  const int ncpus = cpu + 1;
-  const size_t setsize = CPU_ALLOC_SIZE(ncpus);
-  cpu_set_t* set = CPU_ALLOC(ncpus);
-  if (set == nullptr) return false;
-  CPU_ZERO_S(setsize, set);
-  CPU_SET_S(cpu, setsize, set);
-  const int rc = sched_setaffinity(0, setsize, set);
-  CPU_FREE(set);
-  return rc == 0;
-#else
-  (void)cpu;
-  return false;
-#endif
-}
 
 template <typename Fn>
 bool run_on_cpu(int cpu, Fn&& fn) {
   bool pinned = false;
   try {
     std::thread worker([&]() {
-      pinned = pin_current_thread(cpu);
+      pinned = platform::bind_current_thread_to_cpu(cpu);
       if (pinned) fn();
     });
     worker.join();
@@ -81,7 +60,7 @@ std::optional<double> measure_parallel_ops_per_second(
   std::vector<uint64_t> iterations(static_cast<size_t>(count), 0);
 
   auto worker = [&](int index) {
-    if (!pin_current_thread(cpus[static_cast<size_t>(index)])) {
+    if (!platform::bind_current_thread_to_cpu(cpus[static_cast<size_t>(index)])) {
       failed.store(true, std::memory_order_release);
       ready.fetch_add(1, std::memory_order_acq_rel);
       return;
@@ -235,8 +214,8 @@ MultithreadTopology build_multithread_topology(const std::vector<int>& allowed,
   MultithreadTopology topo;
   if (allowed.empty()) return topo;
 
-  const auto entries = platform::linux::read_cpu_topology();
-  std::map<int, const platform::linux::CpuTopologyEntry*> by_cpu;
+  const auto entries = platform::read_cpu_topology();
+  std::map<int, const platform::CpuTopologyEntry*> by_cpu;
   for (const auto& entry : entries) {
     by_cpu[entry.cpu] = &entry;
   }
@@ -303,7 +282,7 @@ MultithreadTopology build_multithread_topology(const std::vector<int>& allowed,
   }
   topo.packages.assign(package_set.begin(), package_set.end());
 
-  const auto nodes = platform::linux::read_numa_nodes();
+  const auto nodes = platform::read_numa_nodes();
   std::set<int> numa_set;
   for (const auto& node : nodes) {
     for (int cpu : node.cpus) {
@@ -350,9 +329,9 @@ struct CacheTarget {
 
 std::vector<CacheTarget> cache_targets() {
   std::vector<CacheTarget> targets;
-  const auto caches = platform::linux::read_cache_instances();
+  const auto caches = platform::read_cache_instances();
   for (int level = 1; level <= 3; ++level) {
-    const platform::linux::CacheInstance* chosen = nullptr;
+    const platform::CacheInstance* chosen = nullptr;
     for (const auto& cache : caches) {
       if (cache.level != level || cache.size_bytes <= 0) continue;
       if (level == 1 && cache.type == "Data") {
@@ -470,7 +449,7 @@ std::optional<double> measure_core_to_core_ns(int cpu_a, int cpu_b) {
   std::atomic<uint64_t> elapsed_ns{0};
 
   auto first = [&]() {
-    if (!pin_current_thread(cpu_a)) {
+    if (!platform::bind_current_thread_to_cpu(cpu_a)) {
       failed.store(true, std::memory_order_release);
       ready.fetch_add(1, std::memory_order_acq_rel);
       return;
@@ -501,7 +480,7 @@ std::optional<double> measure_core_to_core_ns(int cpu_a, int cpu_b) {
   };
 
   auto second = [&]() {
-    if (!pin_current_thread(cpu_b)) {
+    if (!platform::bind_current_thread_to_cpu(cpu_b)) {
       failed.store(true, std::memory_order_release);
       ready.fetch_add(1, std::memory_order_acq_rel);
       return;
@@ -566,7 +545,7 @@ FactList CpuPerformanceRuntimeCollector::run(
     const RuntimeCollectionContext& context) const {
   FactList facts;
   const std::string collector = "cpu_performance_runtime";
-  const auto allowed = platform::linux::read_allowed_cpus();
+  const auto allowed = platform::read_allowed_cpus();
   const std::optional<int> worker_cpu =
       allowed.empty() ? std::nullopt : std::optional<int>(allowed.front());
 

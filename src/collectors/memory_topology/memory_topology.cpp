@@ -16,9 +16,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/memory.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -34,7 +33,7 @@ JsonValue int_list_json(const std::vector<int>& values) {
 }
 
 JsonValue build_cxl_entries() {
-  const auto entries = platform::linux::read_cxl_memory_entries();
+  const auto entries = platform::read_cxl_memory_entries();
   if (entries.empty()) return JsonValue();
   JsonValue rows = JsonValue::array();
   for (const auto& entry : entries) {
@@ -56,9 +55,9 @@ JsonValue build_cxl_entries() {
 }
 
 JsonValue build_memory_tiers(
-    const std::vector<platform::linux::MemoryAccessAttributes>& attrs,
+    const std::vector<platform::MemoryAccessAttributes>& attrs,
     const std::map<int, long long>& node_capacity_bytes,
-    const std::map<int, std::vector<platform::linux::MemorySideCacheLevel>>& side_caches) {
+    const std::map<int, std::vector<platform::MemorySideCacheLevel>>& side_caches) {
   struct Entry {
     int node = -1;
     std::optional<long long> read_bandwidth;
@@ -198,7 +197,7 @@ FactList MemoryTopologyCollector::run(const CollectionConfig& config) const {
   const bool need_cxl = config.enabled("memory_topology", "cxl_devices");
   if (!need_access && !need_cache && !need_tiers && !need_cxl) return facts;
 
-  const auto attrs = platform::linux::read_memory_access_attributes();
+  const auto attrs = platform::read_memory_access_attributes();
   const char* access_source =
       "sysfs:/sys/devices/system/node/node*/access*/initiators";
 
@@ -226,7 +225,7 @@ FactList MemoryTopologyCollector::run(const CollectionConfig& config) const {
     }
   }
 
-  const auto caches = platform::linux::read_memory_side_caches();
+  const auto caches = platform::read_memory_side_caches();
   if (need_cache) {
     const char* cache_source =
         "sysfs:/sys/devices/system/node/node*/memory_side_cache";
@@ -254,7 +253,7 @@ FactList MemoryTopologyCollector::run(const CollectionConfig& config) const {
 
   if (need_tiers) {
     std::map<int, long long> node_capacity_bytes;
-    for (const auto& node : platform::linux::read_numa_nodes()) {
+    for (const auto& node : platform::read_numa_nodes()) {
       if (node.memory.total_bytes > 0) {
         node_capacity_bytes[node.node] = node.memory.total_bytes;
       }

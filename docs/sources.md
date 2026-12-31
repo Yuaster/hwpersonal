@@ -216,6 +216,22 @@
 
 内存 collector 默认不链接任何内存库；`hwloc`/`node_exporter` 既有许可证文件沿用 `docs/licenses/hwloc-COPYING`、`docs/licenses/node-exporter-LICENSE`。
 
+### 2.15 Windows 平台后端
+
+Windows 平台后端位于 `src/platform/windows/platform_api.cpp` 和 `src/platform/windows/isa.cpp`，通过公共接口 `hwpersonal/platform/api.hpp` 向 collector/traits 提供平台能力，不改变 Linux 后端路径：
+
+| 来源/接口 | 本项目实现 | 内容 |
+|---|---|---|
+| Win32 `GetLogicalProcessorInformationEx`（`RelationProcessorCore`/`RelationProcessorPackage`/`RelationCache`/`RelationNumaNode`） | `read_cpu_topology()`、`read_cache_instances()`、`read_allowed_cpus()`、`read_numa_*()` | CPU/package/cache/NUMA 拓扑，cache 层级/大小/共享 CPU，SMT 与 allowed CPU |
+| Win32 `GlobalMemoryStatusEx` | `read_proc_meminfo()`、`read_numa_nodes()` | Windows 物理内存可用/总量和节点容量；映射为项目统一 meminfo 字段 |
+| Win32 `GetSystemFirmwareTable('RSMB')` + 公共 SMBIOS 解析器 | `read_smbios_memory_devices()`、`read_smbios_memory_channel_count()` | 实际 DIMM/内存通道采集；解析器与 Linux 共用 `src/platform/common/smbios.cpp` |
+| Win32 `GetLogicalDrives`/`GetDiskFreeSpaceEx`/`GetVolumeInformation` | `read_block_devices()`、`read_mount_info()`、`read_filesystem_space()` | Windows 逻辑盘容量、文件系统和可用空间 |
+| Win32 `SetThreadAffinityMask`/`GetProcessAffinityMask` | `read_allowed_cpus()`、`bind_current_thread_to_cpu()` | 运行时 CPU 亲和性；x86 CPUID fallback 通过 `cpuid_portable.hpp` 兼容 MSVC |
+| MSVC `__cpuidex`/`_xgetbv` + 项目 x86 CPUID/MIDR 后端 | `src/platform/x86/cpuid_portable.hpp`、`src/platform/windows/isa.cpp` | x86 CPUID/AMX/vector register/微架构在 Windows 下采集 |
+| Linux 专属接口（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、perf_event_open、SMART、可选磁盘文件微基准） | Windows 后端返回 `n/a`/空集合/`unsupported` | 不影响 Linux 路径；Windows 不伪造不可用数据 |
+
+Windows 后端复用项目已适配的 `platform/x86` CPUID 逻辑和公共 SMBIOS/RuntimeSampleCache 代码，未引入 GPL 外部工具或额外硬件采集库。Windows CLI 入口位于 `src/cli/cli_windows.cpp`（`wmain` + UTF-8 参数转换），默认 Linux/非 Windows 构建继续使用 `src/main.cpp` 与 `src/cli/cli.cpp`。
+
 ## 3. 非直接复制部分
 
 以下内容仍为本项目自身的薄封装，不涉及重新实现上游检测算法：

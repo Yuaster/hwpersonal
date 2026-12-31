@@ -2,14 +2,14 @@
 
 #include <map>
 #include <tuple>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 namespace {
 
 std::map<std::tuple<int, int, int>, int> threads_per_core(
-    const std::vector<platform::linux::CpuTopologyEntry>& entries) {
+    const std::vector<platform::CpuTopologyEntry>& entries) {
   std::map<std::tuple<int, int, int>, int> counts;
   for (const auto& entry : entries) {
     ++counts[{entry.package, entry.die, entry.core}];
@@ -23,7 +23,7 @@ SmtCollector::SmtCollector() : CollectorBase("smt") {}
 
 FactList SmtCollector::run(const CollectionConfig& config) const {
   FactList facts;
-  const auto entries = platform::linux::read_cpu_topology();
+  const auto entries = platform::read_cpu_topology();
   const auto counts = threads_per_core(entries);
 
   if (config.enabled("smt", "smt_active")) {

@@ -8,10 +8,8 @@
 
 #include <algorithm>
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -22,8 +20,8 @@ FactList CpuVirtualizationRuntimeCollector::run(
     const CollectionConfig& config,
     const RuntimeCollectionContext& context) const {
   FactList facts;
-  const std::vector<int> allowed = platform::linux::read_allowed_cpus();
-  const std::vector<int> online = platform::linux::online_cpus();
+  const std::vector<int> allowed = platform::read_allowed_cpus();
+  const std::vector<int> online = platform::online_cpus();
 
   if (config.enabled("cpu_virtualization_runtime", "allowed_cpu_mask")) {
     if (!allowed.empty()) {
@@ -73,12 +71,12 @@ FactList CpuVirtualizationRuntimeCollector::run(
   if (config.enabled("cpu_virtualization_runtime", "steal_percent")) {
     auto pair = context.sample_cache ? context.sample_cache->proc_stat_pair()
                                      : std::optional<std::pair<
-                                           platform::linux::ProcStatSample,
-                                           platform::linux::ProcStatSample>>{};
+                                           platform::ProcStatSample,
+                                           platform::ProcStatSample>>{};
     if (pair) {
       const auto& before = pair->first.total;
       const auto& after = pair->second.total;
-      const auto sum = [](const platform::linux::CpuTimes& t) {
+      const auto sum = [](const platform::CpuTimes& t) {
         return t.user + t.nice + t.system + t.idle + t.iowait + t.irq + t.softirq +
                t.steal;
       };

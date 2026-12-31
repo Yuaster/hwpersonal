@@ -259,6 +259,28 @@ FactDispatchBus::dispatch(selected_collectors)
 - `src/traits/` 按硬件部位划分；同一硬件部位下静态 facts 的 traits 与 runtime metrics 的 traits 通过不同源文件区分，避免同名覆盖；CPU/磁盘/内存动态 traits 由 `RuntimeTraitsDispatchBus` 调度，`CompleteTraitsDispatchBus` 负责合并静态和动态 traits；
 - 除已实现的 CPU/磁盘/内存 collector 与 traits 外，独立缓存动态层和 GPU/NPU 加速器层仍为预留。
 
+### 2.5.1 平台与 ISA 抽象层
+
+collector、traits、app、topology、utils 不再直接依赖 `platform/linux`、`platform/x86` 或 `platform/arm64` 头文件，统一通过公共平台接口 `hwpersonal/platform/api.hpp` 访问硬件：
+
+- `platform/cpu.hpp`：CPU 拓扑、cache、核心类型、频率、allowed CPU、线程绑定
+- `platform/numa.hpp`：NUMA 节点、距离、节点内存、policy、大页
+- `platform/system.hpp`：文件/路径、CPU 列表解析、命令执行、当前运行架构
+- `platform/runtime.hpp`：`/proc/stat`/cgroup/PSI/resctrl/cpuinfo 等运行时数据与 `RuntimeSampleCache`
+- `platform/storage.hpp`：块设备、磁盘统计、挂载信息、cgroup IO、IO pressure
+- `platform/memory.hpp`： meminfo、cgroup memory、PSI、HMAT/access attributes、memory-side cache、THP、大页、zone watermark、SMBIOS、NUMA 统计、CXL sysfs
+- `platform/pmu.hpp`：通用 `perf_event_open` PMU 事件读取
+- `platform/isa.hpp`：架构无关的 CPU identity、向量寄存器、AMX tile、ISA profile 和运行时能力
+
+平台后端位于 `src/platform/`：
+
+- `src/platform/linux/platform_api.cpp`：Linux 后端实现公共平台接口
+- `src/platform/linux/isa.cpp`：Linux 下 ISA/微架构/运行时能力的架构无关适配
+- `src/platform/linux/*`：Linux 系统读取实现
+- `src/platform/x86/*`、`src/platform/arm64/*`：具体 ISA 探测实现，由 ISA 中性接口封装
+
+新增平台或 ISA 时，上层 collector/traits 不需要修改；只需新增对应 `src/platform/<platform>` 或 `src/platform/<arch>` 实现，并实现 `include/hwpersonal/platform/api.hpp` 中声明的公共接口。
+
 ### 2.6 CPU 动态事实层（RuntimeFactDispatchBus）
 
 CPU 动态数据采用独立事实层总线和独立结果对象，与静态 `FactDispatchBus` 分开运行：
@@ -408,13 +430,18 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   ├── persistence.hpp            # facts JSON 文件读写方案
 │   ├── traits.hpp                 # TraitsLayer 与 traits 聚合接口
 │   ├── traits_dispatch.hpp        # 静态 TraitsDispatchBus 与特征函数注册表
-│   ├── platform/linux/affinity.hpp # 当前进程 allowed CPU-set 读取接口
 │   ├── runtime_traits_dispatch.hpp # 动态 CPU RuntimeTraitsDispatchBus 与结果模型
 │   ├── complete_traits_dispatch.hpp # 静态+动态 CompleteTraitsDispatchBus 与结果模型
 │   ├── traits_parts.hpp           # 按部位拆分的静态/动态 traits 聚合声明
 │   ├── utils/file_io.hpp          # 公共文本文件写入 helper（持久化/CLI 复用）
 │   ├── cli.hpp                    # CLI 入口声明
-│   └── platform/{linux,x86,arm64}/# 平台接口头文件
+│   └── platform/
+│       ├── api.hpp                # 平台无关公共接口总入口
+│       ├── cpu.hpp / numa.hpp / system.hpp
+│       ├── runtime.hpp / storage.hpp / memory.hpp / pmu.hpp
+│       ├── isa.hpp                # ISA/微架构/运行时能力公共接口
+│       ├── linux/                 # Linux 后端内部头文件
+│       └── x86/、arm64/            # 架构探测后端头文件
 ├── schema/
 │   ├── facts.schema.json          # 静态 facts JSON Schema
 │   ├── metrics.schema.json        # CPU 动态 facts（request/timed）JSON Schema
@@ -432,19 +459,25 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   ├── app/complete_traits_dispatch_bus.cpp # 静态+动态完整特征层调度总线
 │   ├── topology/topology_builder.cpp # FactLayer → hwloc 风格拓扑树投影
 │   ├── cli/cli.cpp                # facts/traits/runtime/runtime-traits/complete-traits/topology CLI
+│   ├── cli/cli_windows.cpp        # Windows Unicode wmain 入口（Linux 默认使用 src/main.cpp）
 │   ├── config/config.cpp          # nlohmann/json 解析 collectors.json
 │   ├── utils/                     # 公共辅助：int_vector_to_json、cache_helpers、traits_helpers、file_io
 │   ├── platform/
+│   │   ├── linux/platform_api.cpp # Linux 后端的公共平台接口实现
+│   │   ├── linux/isa.cpp          # Linux 下 ISA/微架构/运行时能力中性适配
 │   │   ├── linux/sysfs.cpp        # 复用/适配 hwloc + cpuinfo 的 sysfs 拓扑/缓存/频率逻辑
-│   │   ├── linux/affinity.cpp     # 复用/适配 hwloc 的 allowed CPU-set/affinity 读取（静态/动态共用）
+│   │   ├── linux/affinity.cpp     # 复用/适配 hwloc 的 allowed CPU-set/affinity/线程绑定读取
 │   │   ├── linux/numa.cpp         # 复用/适配 numactl/libnuma 的 NUMA 节点/policy/内存/大页读取
 │   │   ├── linux/runtime.cpp      # 动态 CPU procfs/cgroup/调度/IRQ/采样缓存核心读取
 │   │   ├── linux/runtime_cpu.cpp  # 动态 cpufreq/cpuinfo/vulnerabilities 读取
 │   │   ├── linux/runtime_devices.cpp # 动态 resctrl 读取
+│   │   ├── linux/storage.cpp      # 磁盘/文件系统/cgroup IO/SMART 读取
+│   │   ├── linux/memory.cpp       # 内存/NUMA/SMBIOS/HMAT/THP/CXL 等读取
+│   │   ├── linux/pmu.cpp          # perf_event_open PMU 读取
 │   │   ├── x86/cpuid.cpp          # 复用/适配 cpu_features 的 CPUID/XGETBV flags
 │   │   ├── x86/cpuid_cache.cpp    # 复用/适配 hwloc 的 x86 CPUID 缓存 fallback
 │   │   ├── x86/cpuid_topology.cpp # 复用/适配 hwloc 的 x86 CPUID 拓扑 fallback
-│   │   ├── x86/cpu_identity.cpp   # 复用/适配 cpu_features 的 vendor/brand/uarch
+│   │   ├── x86/cpu_identity.cpp   # 复用/适配 cpu_features 的 x86 微架构识别
 │   │   ├── arm64/hwcap.cpp        # 复用/适配 cpuinfo 的 AArch64 HWCAP/SVE/MIDR 逻辑
 │   │   └── arm64/cpu_identity.cpp # 复用/适配 cpuinfo 的 ARM MIDR/uarch 逻辑
 │   ├── core/
@@ -521,6 +554,23 @@ ctest --preset vcpkg-debug --output-on-failure
 ```
 
 AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cmake`，需要安装 `aarch64-linux-gnu-gcc/g++` 和对应 vcpkg triplet；当前 WSL 尚未安装该交叉编译器，因此 AArch64 目标目前只做了代码路径与工具链准备，未在本机完成真实编译运行验证。
+
+#### 5.1.1 Windows 构建
+
+Windows 平台使用 `src/platform/windows/platform_api.cpp` 和 `src/platform/windows/isa.cpp` 实现公共平台接口，至少需要 Visual Studio Build Tools（MSVC C++20）、CMake、Ninja 和 `nlohmann/json` 头文件。当前本机使用 VS BuildTools 2026 的 `cl.exe` 与 Ninja：
+
+```powershell
+# 先进入包含 vcvars64.bat 的开发者环境，或通过 vcvars64.bat 初始化 PATH
+cmake -S . -B C:\Users\48427\hwpersonal_win_ninja -G Ninja `
+  -DCMAKE_BUILD_TYPE=Release `
+  -Dnlohmann_json_DIR=C:/Users/48427/hwpersonal_win_deps/lib/cmake/nlohmann_json
+cmake --build C:\Users\48427\hwpersonal_win_ninja -j 8
+ctest --test-dir C:\Users\48427\hwpersonal_win_ninja -C Release --output-on-failure
+```
+
+Windows 后端复用 Win32 API 实现 CPU 拓扑/cache/affinity、NUMA、内存容量、SMBIOS、逻辑盘/文件系统和线程绑定；x86 CPUID 复用 `platform/x86` 后端并支持 MSVC 内建 CPUID；SMBIOS 解析和 `RuntimeSampleCache` 位于 `src/platform/common/` 供 Linux/Windows 共用。Linux 专属能力（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、`perf_event_open` PMU、SMART 外部探测和可选磁盘文件微基准）在 Windows 上按事实状态输出 `n/a` 或 `unsupported`，不影响其他平台功能。
+
+CLI 入口保持平台分离：非 Windows 构建默认使用 `src/main.cpp`（Linux/标准 `main`），Windows 构建使用 `src/cli/cli_windows.cpp` 的 Unicode `wmain` 入口，将宽字符命令行参数转换为 UTF-8 后复用同一个 `hwpersonal::run_cli()`；因此命令参数、配置和输出格式在 Linux 与 Windows 上保持一致。
 
 ### 5.2 统一入口
 

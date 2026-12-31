@@ -1,6 +1,6 @@
 #include "hwpersonal/collectors.hpp"
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 
@@ -12,7 +12,7 @@ FactList CacheOtherCollector::run(const CollectionConfig& config) const {
     return facts;
   }
 
-  const auto instances = platform::linux::read_cache_instances();
+  const auto instances = platform::read_cache_instances();
   for (const auto& instance : instances) {
     if (instance.line_bytes > 0) {
       add_fact(facts, "cache_other", "line_bytes", instance.line_bytes, "bytes",

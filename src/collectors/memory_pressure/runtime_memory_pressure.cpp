@@ -8,13 +8,13 @@
 
 #include <string>
 #include <utility>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/memory.hpp"
 
 namespace hwpersonal {
 namespace {
 
-JsonValue stats_json(const platform::linux::MemoryPressureStats& stats) {
+JsonValue stats_json(const platform::MemoryPressureStats& stats) {
   JsonValue row = JsonValue::object();
   row["present"] = stats.present;
   if (!stats.present) return row;
@@ -25,7 +25,7 @@ JsonValue stats_json(const platform::linux::MemoryPressureStats& stats) {
   return row;
 }
 
-JsonValue pressure_json(const platform::linux::MemoryPressureSample& sample) {
+JsonValue pressure_json(const platform::MemoryPressureSample& sample) {
   JsonValue value = JsonValue::object();
   value["some"] = stats_json(sample.some);
   value["full"] = stats_json(sample.full);
@@ -47,7 +47,7 @@ FactList MemoryPressureRuntimeCollector::run(
              FactStatus::Ok, "runtime");
   }
   if (config.enabled(collector, "memory_pressure")) {
-    if (const auto sample = platform::linux::read_memory_pressure()) {
+    if (const auto sample = platform::read_memory_pressure()) {
       add_fact(facts, collector, "memory_pressure", pressure_json(*sample), "table",
                FactStatus::Ok, "procfs:/proc/pressure/memory");
     } else {
@@ -56,7 +56,7 @@ FactList MemoryPressureRuntimeCollector::run(
     }
   }
   if (config.enabled(collector, "cgroup_memory_pressure")) {
-    if (const auto sample = platform::linux::read_cgroup_memory_pressure()) {
+    if (const auto sample = platform::read_cgroup_memory_pressure()) {
       add_fact(facts, collector, "cgroup_memory_pressure", pressure_json(*sample),
                "table", FactStatus::Ok, "cgroup:/sys/fs/cgroup/memory.pressure");
     } else {

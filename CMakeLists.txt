@@ -29,21 +29,6 @@ set(HWPERSONAL_SOURCES
     src/app/complete_traits_dispatch_bus.cpp
     src/topology/topology_builder.cpp
     src/cli/cli.cpp
-    src/platform/linux/sysfs.cpp
-    src/platform/linux/affinity.cpp
-    src/platform/linux/numa.cpp
-    src/platform/linux/runtime.cpp
-    src/platform/linux/runtime_cpu.cpp
-    src/platform/linux/runtime_devices.cpp
-    src/platform/linux/storage.cpp
-    src/platform/linux/memory.cpp
-    src/platform/linux/pmu.cpp
-    src/platform/x86/cpuid.cpp
-    src/platform/x86/cpuid_cache.cpp
-    src/platform/x86/cpuid_topology.cpp
-    src/platform/x86/cpu_identity.cpp
-    src/platform/arm64/hwcap.cpp
-    src/platform/arm64/cpu_identity.cpp
     src/collectors/cpu_arch/cpu_arch.cpp
     src/collectors/cpu_microarch/cpu_microarch.cpp
     src/collectors/cpu_cores/cpu_cores.cpp
@@ -115,6 +100,42 @@ set(HWPERSONAL_SOURCES
     src/traits/combined_cpu/combined_cpu.cpp
 )
 
+set(HWPERSONAL_PLATFORM_SOURCES
+    src/platform/common/runtime_sample_cache.cpp
+    src/platform/common/smbios.cpp
+)
+if(WIN32)
+    list(APPEND HWPERSONAL_PLATFORM_SOURCES
+        src/platform/windows/platform_api.cpp
+        src/platform/windows/isa.cpp
+    )
+elseif(UNIX AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    list(APPEND HWPERSONAL_PLATFORM_SOURCES
+        src/platform/linux/sysfs.cpp
+        src/platform/linux/affinity.cpp
+        src/platform/linux/numa.cpp
+        src/platform/linux/runtime.cpp
+        src/platform/linux/runtime_cpu.cpp
+        src/platform/linux/runtime_devices.cpp
+        src/platform/linux/storage.cpp
+        src/platform/linux/memory.cpp
+        src/platform/linux/pmu.cpp
+        src/platform/linux/platform_api.cpp
+        src/platform/linux/isa.cpp
+    )
+else()
+    message(FATAL_ERROR "Unsupported platform: implement hwpersonal::platform API under src/platform/<platform>/")
+endif()
+list(APPEND HWPERSONAL_PLATFORM_SOURCES
+    src/platform/x86/cpuid.cpp
+    src/platform/x86/cpuid_cache.cpp
+    src/platform/x86/cpuid_topology.cpp
+    src/platform/x86/cpu_identity.cpp
+    src/platform/arm64/hwcap.cpp
+    src/platform/arm64/cpu_identity.cpp
+)
+list(APPEND HWPERSONAL_SOURCES ${HWPERSONAL_PLATFORM_SOURCES})
+
 add_library(hwpersonal_core STATIC ${HWPERSONAL_SOURCES})
 target_include_directories(hwpersonal_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -127,9 +148,17 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
 endif()
 target_link_libraries(hwpersonal_core PUBLIC nlohmann_json::nlohmann_json)
 
-add_executable(hwpersonal
-    src/main.cpp
-)
+# Default entry remains the standard Linux/POSIX main; Windows uses the
+# Unicode-aware CLI entry under src/cli/cli_windows.cpp.
+if(WIN32)
+    add_executable(hwpersonal
+        src/cli/cli_windows.cpp
+    )
+else()
+    add_executable(hwpersonal
+        src/main.cpp
+    )
+endif()
 target_link_libraries(hwpersonal PRIVATE hwpersonal_core)
 
 enable_testing()

@@ -17,9 +17,8 @@
 #include <string>
 #include <utility>
 #include <vector>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/storage.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -36,7 +35,7 @@ bool is_ignored_device(const std::string& name) {
 
 std::set<std::string> whole_device_names() {
   std::set<std::string> names;
-  for (const auto& device : platform::linux::read_block_devices()) {
+  for (const auto& device : platform::read_block_devices()) {
     if (device.device_type != "partition" && !is_ignored_device(device.name)) {
       names.insert(device.name);
     }
@@ -44,7 +43,7 @@ std::set<std::string> whole_device_names() {
   return names;
 }
 
-JsonValue counters_row(const platform::linux::DiskIoStats& stats) {
+JsonValue counters_row(const platform::DiskIoStats& stats) {
   JsonValue row = JsonValue::object();
   row["reads_completed"] = stats.reads_completed;
   row["reads_merged"] = stats.reads_merged;
@@ -70,7 +69,7 @@ JsonValue counters_row(const platform::linux::DiskIoStats& stats) {
   return row;
 }
 
-JsonValue pressure_json(const platform::linux::DiskPressureStats& stats) {
+JsonValue pressure_json(const platform::DiskPressureStats& stats) {
   JsonValue row = JsonValue::object();
   row["present"] = stats.present;
   if (!stats.present) return row;
@@ -128,12 +127,12 @@ FactList DiskIoRuntimeCollector::run(
       config.enabled(collector, "disk_io_rates")) {
     auto pair = context.sample_cache ? context.sample_cache->diskstats_pair()
                                      : std::optional<std::pair<
-                                           std::map<std::string, platform::linux::DiskIoStats>,
-                                           std::map<std::string, platform::linux::DiskIoStats>>>{};
+                                           std::map<std::string, platform::DiskIoStats>,
+                                           std::map<std::string, platform::DiskIoStats>>>{};
     const auto counters =
-        pair ? std::optional<std::map<std::string, platform::linux::DiskIoStats>>(pair->second)
-             : std::optional<std::map<std::string, platform::linux::DiskIoStats>>(
-                   platform::linux::read_diskstats());
+        pair ? std::optional<std::map<std::string, platform::DiskIoStats>>(pair->second)
+             : std::optional<std::map<std::string, platform::DiskIoStats>>(
+                   platform::read_diskstats());
 
     if (config.enabled(collector, "disk_io_counters")) {
       JsonValue table = JsonValue::object();
@@ -211,7 +210,7 @@ FactList DiskIoRuntimeCollector::run(
 
   if (config.enabled(collector, "cgroup_io_stat")) {
     JsonValue table = JsonValue::object();
-    if (const auto stat_map = platform::linux::read_cgroup_io_stat()) {
+    if (const auto stat_map = platform::read_cgroup_io_stat()) {
       for (const auto& [device, stat] : *stat_map) {
         JsonValue row = JsonValue::object();
         row["device"] = device;
@@ -235,7 +234,7 @@ FactList DiskIoRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "cgroup_io_max")) {
-    if (const auto text = platform::linux::read_cgroup_io_max()) {
+    if (const auto text = platform::read_cgroup_io_max()) {
       add_fact(facts, collector, "cgroup_io_max", parse_cgroup_io_max(*text), "table",
                FactStatus::Ok, "cgroup:/sys/fs/cgroup/io.max");
     } else {
@@ -245,7 +244,7 @@ FactList DiskIoRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "cgroup_io_weight")) {
-    if (const auto text = platform::linux::read_cgroup_io_weight()) {
+    if (const auto text = platform::read_cgroup_io_weight()) {
       add_fact(facts, collector, "cgroup_io_weight", *text, "string", FactStatus::Ok,
                "cgroup:/sys/fs/cgroup/io.weight");
     } else {
@@ -255,7 +254,7 @@ FactList DiskIoRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "io_pressure")) {
-    if (const auto pressure = platform::linux::read_io_pressure()) {
+    if (const auto pressure = platform::read_io_pressure()) {
       JsonValue value = JsonValue::object();
       value["some"] = pressure_json(pressure->some);
       value["full"] = pressure_json(pressure->full);

@@ -23,6 +23,7 @@ void append_cpu_utilization_runtime(const FactLayer& facts, JsonValue& out) {
   add_summary("per_cpu_system_percent", "per_cpu_system_percent", false);
   add_summary("per_cpu_idle_percent", "per_cpu_idle_percent", false);
 
+  bool has_observed_cpus = false;
   if (const auto* online =
           trait_fact_value(facts, "cpu_utilization_runtime.cpu_online");
       online != nullptr && online->is_object()) {
@@ -38,6 +39,14 @@ void append_cpu_utilization_runtime(const FactLayer& facts, JsonValue& out) {
           trait_fact_value(facts, "cpu_utilization_runtime.cpu_seconds_total");
       seconds != nullptr && seconds->is_object()) {
     utilization["observed_cpu_count"] = static_cast<int>(seconds->size());
+    has_observed_cpus = true;
+  }
+  if (!has_observed_cpus) {
+    const auto online_it = utilization.find("online_cpu_count");
+    if (online_it != utilization.end() && online_it->is_number_integer() &&
+        online_it->get<int>() > 0) {
+      utilization["observed_cpu_count"] = online_it->get<int>();
+    }
   }
   if (!utilization.empty()) {
     out["cpu_utilization_runtime"] = std::move(utilization);

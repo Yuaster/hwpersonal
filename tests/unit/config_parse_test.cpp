@@ -1,10 +1,11 @@
 #include <cstdio>
+#include "test_paths.hpp"
 #include <fstream>
 #include <string>
 #include <vector>
 
 #include "hwpersonal/config.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace {
 
@@ -21,7 +22,8 @@ bool write_file(const std::string& path, const std::string& content) {
 
 int main() {
   using hwpersonal::CollectionConfig;
-  using namespace hwpersonal::platform::linux;
+  using hwpersonal::platform::parse_cpu_list;
+  using hwpersonal::platform::parse_size_bytes;
 
   if (parse_cpu_list("0-3,8,10-11") != std::vector<int>({0, 1, 2, 3, 8, 10, 11})) {
     return 1;
@@ -37,16 +39,17 @@ int main() {
     return 4;
   }
 
-  const std::string cpumask_path = "/tmp/hwpersonal_cpumask_test";
+  const std::string cpumask_path = temp_test_path("hwpersonal_cpumask_test");
   if (!write_file(cpumask_path, "00000000,0000003f\n")) {
     return 5;
   }
-  if (read_path_as_cpumask(cpumask_path) != std::vector<int>({0, 1, 2, 3, 4, 5})) {
+  if (hwpersonal::platform::read_path_as_cpumask(cpumask_path) !=
+      std::vector<int>({0, 1, 2, 3, 4, 5})) {
     return 6;
   }
   std::remove(cpumask_path.c_str());
 
-  const std::string config_path = "/tmp/hwpersonal_config_parse_test.json";
+  const std::string config_path = temp_test_path("hwpersonal_config_parse_test.json");
   if (!write_file(config_path, R"({
     "version": "0.1",
     "default_enabled": true,
@@ -90,7 +93,7 @@ int main() {
     return 16;
   }
 
-  const std::string performance_path = "/tmp/hwpersonal_performance_config_test.json";
+  const std::string performance_path = temp_test_path("hwpersonal_performance_config_test.json");
   if (!write_file(performance_path,
                   R"({"version":"0.1","core_to_core_latency":{"max_cpus":8}})")) {
     return 17;

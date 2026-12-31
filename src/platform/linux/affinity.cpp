@@ -8,6 +8,8 @@
 
 #include <sched.h>
 
+#include <sched.h>
+
 #include <fstream>
 #include <string>
 #include <vector>
@@ -15,6 +17,24 @@
 #include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
+
+bool bind_current_thread_to_cpu(int cpu) {
+#if defined(__linux__)
+  if (cpu < 0) return false;
+  const int ncpus = cpu + 1;
+  const size_t setsize = CPU_ALLOC_SIZE(ncpus);
+  cpu_set_t* set = CPU_ALLOC(ncpus);
+  if (set == nullptr) return false;
+  CPU_ZERO_S(setsize, set);
+  CPU_SET_S(cpu, setsize, set);
+  const int rc = sched_setaffinity(0, setsize, set);
+  CPU_FREE(set);
+  return rc == 0;
+#else
+  (void)cpu;
+  return false;
+#endif
+}
 
 std::vector<int> read_allowed_cpus() {
   // hwloc sizes the CPU set dynamically so it also works on systems with

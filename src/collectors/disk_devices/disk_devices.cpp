@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "hwpersonal/platform/linux/storage.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -32,7 +32,7 @@ JsonValue optional_string(const std::optional<std::string>& value) {
   return value ? JsonValue(*value) : JsonValue(nullptr);
 }
 
-JsonValue device_to_json(const platform::linux::BlockDeviceInfo& device) {
+JsonValue device_to_json(const platform::BlockDeviceInfo& device) {
   JsonValue row = JsonValue::object();
   row["name"] = device.name;
   row["path"] = device.path;
@@ -89,7 +89,7 @@ FactList DiskDevicesCollector::run(const CollectionConfig& config) const {
       !config.enabled("disk_devices", "device_mapping")) {
     return facts;
   }
-  const auto devices = platform::linux::read_block_devices();
+  const auto devices = platform::read_block_devices();
   const char* source = "sysfs:/sys/block,sysfs:/sys/class/block,sysfs:/sys/bus/pci";
 
   if (config.enabled("disk_devices", "device_count")) {

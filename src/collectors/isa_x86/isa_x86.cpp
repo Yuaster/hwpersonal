@@ -1,6 +1,6 @@
 #include "hwpersonal/collectors.hpp"
 
-#include "hwpersonal/platform/x86/cpuid.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -8,10 +8,10 @@ IsaX86Collector::IsaX86Collector() : CollectorBase("isa_x86") {}
 
 FactList IsaX86Collector::run(const CollectionConfig& config) const {
   FactList facts;
-  bool supported = false;
-#if defined(__x86_64__) || defined(__i386__)
-  supported = true;
-#endif
+  const auto profile = platform::read_isa_profile();
+  const bool supported = profile.supported &&
+                         (profile.architecture == "x86_64" ||
+                          profile.architecture == "i686");
   if (!supported) {
     if (config.enabled("isa_x86", "unsupported")) {
       add_fact(facts, "isa_x86", "unsupported", nullptr, "enum",
@@ -20,8 +20,7 @@ FactList IsaX86Collector::run(const CollectionConfig& config) const {
     return facts;
   }
 
-  const auto flags = platform::x86::read_isa_flags();
-  for (const auto& [name, value] : flags) {
+  for (const auto& [name, value] : profile.flags) {
     if (!config.enabled("isa_x86", name)) {
       continue;
     }

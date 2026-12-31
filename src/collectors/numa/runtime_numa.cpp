@@ -7,17 +7,14 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <unistd.h>
-
 #include <map>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
-#include "hwpersonal/platform/linux/memory.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -51,7 +48,7 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
              FactStatus::Ok, "runtime");
   }
 
-  const auto policy = platform::linux::read_numa_policy();
+  const auto policy = platform::read_numa_policy();
 
   if (config.enabled(collector, "numa_available")) {
     add_fact(facts, collector, "numa_available", policy.available, "bool",
@@ -97,21 +94,21 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
 
   if (config.enabled(collector, "numa_mems_allowed")) {
     add_int_list_fact(facts, collector, "numa_mems_allowed",
-                      platform::linux::read_numa_mems_allowed(),
+                      platform::read_numa_mems_allowed(),
                       "get_mempolicy(MPOL_F_MEMS_ALLOWED),/proc/self/status");
   }
   if (config.enabled(collector, "numa_run_node_mask")) {
     add_int_list_fact(facts, collector, "numa_run_node_mask",
-                      platform::linux::read_numa_run_node_mask(),
+                      platform::read_numa_run_node_mask(),
                       "node*/cpumap,sched_getaffinity(0)");
   }
   if (config.enabled(collector, "numa_cpuset_mems_effective")) {
     add_int_list_fact(facts, collector, "numa_cpuset_mems_effective",
-                      platform::linux::read_numa_cpuset_mems_effective(),
+                      platform::read_numa_cpuset_mems_effective(),
                       "cgroup:cpuset.mems.effective");
   }
   if (config.enabled(collector, "numa_balancing")) {
-    const auto balancing = platform::linux::read_numa_balancing();
+    const auto balancing = platform::read_numa_balancing();
     if (balancing) {
       add_fact(facts, collector, "numa_balancing", *balancing, "bool", FactStatus::Ok,
                "/proc/sys/kernel/numa_balancing");
@@ -122,7 +119,7 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
   }
 
   if (config.enabled(collector, "numa_node_memory_bytes")) {
-    const auto nodes = platform::linux::read_numa_nodes();
+    const auto nodes = platform::read_numa_nodes();
     JsonValue table = JsonValue::object();
     for (const auto& node : nodes) {
       JsonValue row = JsonValue::object();
@@ -145,7 +142,7 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
   }
 
   if (config.enabled(collector, "numa_node_hugepages")) {
-    const auto pools = platform::linux::read_numa_hugepage_pools();
+    const auto pools = platform::read_numa_hugepage_pools();
     JsonValue table = JsonValue::object();
     for (const auto& pool : pools) {
       JsonValue row = JsonValue::object();
@@ -170,7 +167,7 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
   }
 
   if (config.enabled(collector, "numa_node_stats")) {
-    const auto stats = platform::linux::read_numa_node_stats();
+    const auto stats = platform::read_numa_node_stats();
     JsonValue table = JsonValue::object();
     for (const auto& [node, values] : stats) {
       JsonValue row = JsonValue::object();
@@ -188,9 +185,9 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
   }
 
   if (config.enabled(collector, "process_numa_maps")) {
-    const auto pages = platform::linux::read_process_numa_maps_pages();
+    const auto pages = platform::read_process_numa_maps_pages();
     if (pages) {
-      const long page_bytes = sysconf(_SC_PAGESIZE);
+      const long long page_bytes = platform::page_size_bytes();
       JsonValue table = JsonValue::object();
       for (const auto& [node, count] : *pages) {
         JsonValue row = JsonValue::object();
@@ -207,7 +204,7 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
   }
 
   if (config.enabled(collector, "numa_weighted_interleave_weights")) {
-    const auto weights = platform::linux::read_numa_weighted_interleave_weights();
+    const auto weights = platform::read_numa_weighted_interleave_weights();
     JsonValue table = JsonValue::object();
     if (weights) {
       for (const auto& [node, weight] : *weights) {

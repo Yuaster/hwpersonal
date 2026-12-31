@@ -2,10 +2,9 @@
 
 #include <set>
 #include <tuple>
-#include <unistd.h>
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -13,8 +12,8 @@ CpuCoresCollector::CpuCoresCollector() : CollectorBase("cpu_cores") {}
 
 FactList CpuCoresCollector::run(const CollectionConfig& config) const {
   FactList facts;
-  const auto entries = platform::linux::read_cpu_topology();
-  const auto online = platform::linux::online_cpus();
+  const auto entries = platform::read_cpu_topology();
+  const auto online = platform::online_cpus();
 
   if (config.enabled("cpu_cores", "physical_cores")) {
     std::set<std::tuple<int, int, int>> cores;
@@ -35,33 +34,26 @@ FactList CpuCoresCollector::run(const CollectionConfig& config) const {
       add_fact(facts, "cpu_cores", "logical_cpus", static_cast<int>(online.size()), "count",
                FactStatus::Ok, "sysfs:/sys/devices/system/cpu/online");
     } else {
-      const long count = sysconf(_SC_NPROCESSORS_ONLN);
+      const int count = platform::logical_processor_count();
       if (count > 0) {
-        add_fact(facts, "cpu_cores", "logical_cpus", static_cast<int>(count), "count",
-                 FactStatus::Ok, "sysconf(_SC_NPROCESSORS_ONLN)");
+        add_fact(facts, "cpu_cores", "logical_cpus", count, "count",
+                 FactStatus::Ok, "platform:logical_processor_count");
       } else {
         add_fact(facts, "cpu_cores", "logical_cpus", nullptr, "count", FactStatus::NotAvailable,
-                 "sysconf(_SC_NPROCESSORS_ONLN)");
+                 "platform:logical_processor_count");
       }
     }
   }
 
-  const auto add_cpu_list = [&](const std::string& metric, const std::string& path) {
-    if (!config.enabled("cpu_cores", metric)) {
-      return;
+  if (config.enabled("cpu_cores", "online_cpu_list")) {
+    if (!online.empty()) {
+      add_fact(facts, "cpu_cores", "online_cpu_list", int_vector_to_json(online), "list",
+               FactStatus::Ok, "platform:online_cpus");
+    } else {
+      add_fact(facts, "cpu_cores", "online_cpu_list", nullptr, "list",
+               FactStatus::NotAvailable, "platform:online_cpus");
     }
-    const auto text = platform::linux::read_text_file(path);
-    if (!text) {
-      add_fact(facts, "cpu_cores", metric, nullptr, "list", FactStatus::NotAvailable,
-               "sysfs:" + path);
-      return;
-    }
-    const auto cpus = platform::linux::parse_cpu_list(*text);
-    add_fact(facts, "cpu_cores", metric, int_vector_to_json(cpus), "list", FactStatus::Ok,
-             "sysfs:" + path);
-  };
-
-  add_cpu_list("online_cpu_list", "/sys/devices/system/cpu/online");
+  }
   return facts;
 }
 

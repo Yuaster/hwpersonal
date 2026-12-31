@@ -1,4 +1,5 @@
 #include <cstdio>
+#include "test_paths.hpp"
 #include <fstream>
 #include <string>
 
@@ -81,7 +82,7 @@ int main() {
     return 9;
   }
 
-  const std::string path = "/tmp/hwpersonal_runtime_traits_test.json";
+  const std::string path = temp_test_path("hwpersonal_runtime_traits_test.json");
   std::string error;
   if (!hwpersonal::save_runtime_traits_layer_file(result.traits, path, &error)) {
     return 10;
@@ -110,7 +111,7 @@ int main() {
     return 14;
   }
 
-  const std::string snapshot_path = "/tmp/hwpersonal_runtime_snapshot_test.json";
+  const std::string snapshot_path = temp_test_path("hwpersonal_runtime_snapshot_test.json");
   if (!hwpersonal::save_runtime_snapshot_file(fact_result.snapshot, snapshot_path,
                                               &error)) {
     return 15;
@@ -127,7 +128,7 @@ int main() {
   if (!from_file.errors.empty() || from_file.traits.data != result.traits.data) {
     return 17;
   }
-  const auto missing = traits_bus.dispatch_from_file("/tmp/hwpersonal_missing_runtime.json");
+  const auto missing = traits_bus.dispatch_from_file(temp_test_path("hwpersonal_missing_runtime.json"));
   if (missing.errors.empty()) {
     return 18;
   }

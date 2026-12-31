@@ -21,8 +21,8 @@
 #include "hwpersonal/runtime_collectors.hpp"
 
 #include <string>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/runtime.hpp"
 
 namespace hwpersonal {
 
@@ -40,7 +40,7 @@ FactList CpuResctrlRuntimeCollector::run(
     return facts;
   }
 
-  const auto domains = platform::linux::read_resctrl_l3_domains();
+  const auto domains = platform::read_resctrl_l3_domains();
   JsonValue bandwidth = JsonValue::object();
   JsonValue occupancy = JsonValue::object();
   if (domains) {

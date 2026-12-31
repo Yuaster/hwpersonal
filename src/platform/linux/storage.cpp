@@ -17,6 +17,7 @@
 
 #include <fcntl.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -528,6 +529,38 @@ std::vector<MountInfo> read_mount_info() {
     mounts.push_back(std::move(info));
   }
   return mounts;
+}
+
+std::optional<FilesystemSpaceInfo> read_filesystem_space(
+    const std::string& mount_point,
+    const std::string& options,
+    const std::string& super_options) {
+  struct statvfs st {};
+  if (statvfs(mount_point.c_str(), &st) != 0) return std::nullopt;
+  const unsigned long long fragment =
+      st.f_frsize > 0 ? static_cast<unsigned long long>(st.f_frsize)
+                      : static_cast<unsigned long long>(st.f_bsize);
+  if (fragment == 0) return std::nullopt;
+  FilesystemSpaceInfo info;
+  info.block_size_bytes = static_cast<long long>(st.f_bsize);
+  info.fragment_size_bytes = static_cast<long long>(fragment);
+  info.total_bytes =
+      static_cast<long long>(static_cast<unsigned long long>(st.f_blocks) * fragment);
+  info.free_bytes =
+      static_cast<long long>(static_cast<unsigned long long>(st.f_bfree) * fragment);
+  info.available_bytes =
+      static_cast<long long>(static_cast<unsigned long long>(st.f_bavail) * fragment);
+  info.total_inodes = static_cast<long long>(st.f_files);
+  info.free_inodes =
+      info.total_inodes > 0 ? std::max(0LL, static_cast<long long>(st.f_ffree)) : 0;
+  info.available_inodes =
+      info.total_inodes > 0 ? std::max(0LL, static_cast<long long>(st.f_favail)) : 0;
+  const auto has_ro_option = [](const std::string& opts) {
+    return opts == "ro" || opts.rfind("ro,", 0) == 0 ||
+           opts.find(",ro") != std::string::npos;
+  };
+  info.read_only = has_ro_option(options) || has_ro_option(super_options);
+  return info;
 }
 
 std::optional<std::string> find_executable(const std::string& name) {

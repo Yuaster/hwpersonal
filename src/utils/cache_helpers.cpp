@@ -7,7 +7,7 @@
 namespace hwpersonal::cache_helpers {
 namespace {
 
-JsonValue shared_cpu_lists(const std::vector<platform::linux::CacheInstance>& instances) {
+JsonValue shared_cpu_lists(const std::vector<platform::CacheInstance>& instances) {
   JsonValue values = JsonValue::array();
   for (const auto& instance : instances) {
     values.push_back(int_vector_to_json(instance.shared_cpus));
@@ -15,7 +15,7 @@ JsonValue shared_cpu_lists(const std::vector<platform::linux::CacheInstance>& in
   return values;
 }
 
-JsonValue ids_for(const std::vector<platform::linux::CacheInstance>& instances) {
+JsonValue ids_for(const std::vector<platform::CacheInstance>& instances) {
   JsonValue values = JsonValue::array();
   for (const auto& instance : instances) {
     values.push_back(instance.id >= 0 ? JsonValue(instance.id) : JsonValue(nullptr));
@@ -23,7 +23,7 @@ JsonValue ids_for(const std::vector<platform::linux::CacheInstance>& instances) 
   return values;
 }
 
-JsonValue inclusive_for(const std::vector<platform::linux::CacheInstance>& instances) {
+JsonValue inclusive_for(const std::vector<platform::CacheInstance>& instances) {
   JsonValue values = JsonValue::array();
   for (const auto& instance : instances) {
     values.push_back(instance.inclusive >= 0 ? JsonValue(instance.inclusive == 1)
@@ -34,10 +34,10 @@ JsonValue inclusive_for(const std::vector<platform::linux::CacheInstance>& insta
 
 }  // namespace
 
-std::vector<platform::linux::CacheInstance> cache_instances_by_level(
+std::vector<platform::CacheInstance> cache_instances_by_level(
     int level, const std::string& type) {
-  std::vector<platform::linux::CacheInstance> result;
-  for (auto& instance : platform::linux::read_cache_instances()) {
+  std::vector<platform::CacheInstance> result;
+  for (auto& instance : platform::read_cache_instances()) {
     if (instance.level == level && (type.empty() || instance.type == type)) {
       result.push_back(std::move(instance));
     }
@@ -45,8 +45,8 @@ std::vector<platform::linux::CacheInstance> cache_instances_by_level(
   return result;
 }
 
-JsonValue cache_field_values(const std::vector<platform::linux::CacheInstance>& instances,
-                             long long platform::linux::CacheInstance::* member) {
+JsonValue cache_field_values(const std::vector<platform::CacheInstance>& instances,
+                             long long platform::CacheInstance::* member) {
   JsonValue values = JsonValue::array();
   for (const auto& instance : instances) {
     values.push_back(instance.*member);
@@ -57,7 +57,7 @@ JsonValue cache_field_values(const std::vector<platform::linux::CacheInstance>& 
 void append_cache_facts(FactList& facts,
                         const CollectionConfig& config,
                         const std::string& collector,
-                        const std::vector<platform::linux::CacheInstance>& instances,
+                        const std::vector<platform::CacheInstance>& instances,
                         const std::string& source,
                         bool include_l3_totals) {
   const bool ok = !instances.empty();
@@ -80,26 +80,26 @@ void append_cache_facts(FactList& facts,
     add("instance_count", ok ? JsonValue(static_cast<int>(instances.size())) : JsonValue(nullptr),
         "count");
     add("size_bytes_per_slice",
-        ok ? cache_field_values(instances, &platform::linux::CacheInstance::size_bytes)
+        ok ? cache_field_values(instances, &platform::CacheInstance::size_bytes)
            : JsonValue(nullptr),
         "bytes");
   } else {
     add("size_bytes",
-        ok ? cache_field_values(instances, &platform::linux::CacheInstance::size_bytes)
+        ok ? cache_field_values(instances, &platform::CacheInstance::size_bytes)
            : JsonValue(nullptr),
         "bytes");
   }
 
   add("ways",
-      ok ? cache_field_values(instances, &platform::linux::CacheInstance::ways)
+      ok ? cache_field_values(instances, &platform::CacheInstance::ways)
          : JsonValue(nullptr),
       "count");
   add("sets",
-      ok ? cache_field_values(instances, &platform::linux::CacheInstance::sets)
+      ok ? cache_field_values(instances, &platform::CacheInstance::sets)
          : JsonValue(nullptr),
       "count");
   add("line_bytes",
-      ok ? cache_field_values(instances, &platform::linux::CacheInstance::line_bytes)
+      ok ? cache_field_values(instances, &platform::CacheInstance::line_bytes)
          : JsonValue(nullptr),
       "bytes");
   add("shared_cpu_list", ok ? shared_cpu_lists(instances) : JsonValue(nullptr), "table");

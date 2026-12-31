@@ -23,8 +23,8 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/runtime.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -52,7 +52,7 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
                                        const RuntimeCollectionContext& context) const {
   FactList facts;
   const std::string collector = "cpu_quota_runtime";
-  const auto cgroup_dir = platform::linux::cgroup_v2_dir();
+  const auto cgroup_dir = platform::cgroup_v2_dir();
   const std::string cgroup_base = cgroup_dir ? *cgroup_dir : "/sys/fs/cgroup";
 
   if (config.enabled(collector, "sample_window_ms")) {
@@ -60,7 +60,7 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
              FactStatus::Ok, "runtime");
   }
 
-  const auto cpu_max = platform::linux::read_cgroup_cpu_max();
+  const auto cpu_max = platform::read_cgroup_cpu_max();
   if (config.enabled(collector, "cpu_max")) {
     if (cpu_max) {
       add_fact(facts, collector, "cpu_max", cpu_max->raw, "string", FactStatus::Ok,
@@ -83,15 +83,15 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
     }
   }
 
-  const auto weight = platform::linux::read_cgroup_cpu_weight();
+  const auto weight = platform::read_cgroup_cpu_weight();
   if (config.enabled(collector, "cpu_weight")) {
     add_optional_number(facts, collector, "cpu_weight", weight, "count",
                         "cgroup:" + cgroup_base + "/cpu.weight");
   }
 
-  const auto stat = platform::linux::read_cgroup_cpu_stat();
+  const auto stat = platform::read_cgroup_cpu_stat();
   auto add_stat = [&](const char* metric, const char* unit,
-                      long long platform::linux::CgroupCpuStat::*member) {
+                      long long platform::CgroupCpuStat::*member) {
     if (!config.enabled(collector, metric)) return;
     if (stat) {
       add_fact(facts, collector, metric, (*stat).*member, unit, FactStatus::Ok,
@@ -101,15 +101,15 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
                "cgroup:" + cgroup_base + "/cpu.stat");
     }
   };
-  add_stat("nr_periods", "count", &platform::linux::CgroupCpuStat::nr_periods);
-  add_stat("nr_throttled", "count", &platform::linux::CgroupCpuStat::nr_throttled);
-  add_stat("throttled_usec", "us", &platform::linux::CgroupCpuStat::throttled_usec);
+  add_stat("nr_periods", "count", &platform::CgroupCpuStat::nr_periods);
+  add_stat("nr_throttled", "count", &platform::CgroupCpuStat::nr_throttled);
+  add_stat("throttled_usec", "us", &platform::CgroupCpuStat::throttled_usec);
 
   if (config.enabled(collector, "throttle_ratio")) {
     auto pair = context.sample_cache ? context.sample_cache->cgroup_cpu_stat_pair()
                                      : std::optional<std::pair<
-                                           platform::linux::CgroupCpuStat,
-                                           platform::linux::CgroupCpuStat>>{};
+                                           platform::CgroupCpuStat,
+                                           platform::CgroupCpuStat>>{};
     if (pair) {
       const long long periods = pair->second.nr_periods - pair->first.nr_periods;
       const long long throttled = pair->second.nr_throttled - pair->first.nr_throttled;
@@ -130,9 +130,9 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
     }
   }
 
-  const auto psi = platform::linux::read_cpu_pressure();
+  const auto psi = platform::read_cpu_pressure();
   const auto add_psi = [&](const char* metric, const std::string& unit,
-                           const platform::linux::PsiStats& stats, auto member) {
+                           const platform::PsiStats& stats, auto member) {
     if (!config.enabled(collector, metric)) return;
     if (psi && stats.present) {
       add_fact(facts, collector, metric, stats.*member, unit, FactStatus::Ok,
@@ -142,15 +142,15 @@ FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
                "/proc/pressure/cpu");
     }
   };
-  const platform::linux::PsiStats empty_psi;
+  const platform::PsiStats empty_psi;
   const auto& some = psi ? psi->some : empty_psi;
   const auto& full = psi ? psi->full : empty_psi;
-  add_psi("psi_some_avg10", "percent", some, &platform::linux::PsiStats::avg10);
-  add_psi("psi_some_avg60", "percent", some, &platform::linux::PsiStats::avg60);
-  add_psi("psi_some_avg300", "percent", some, &platform::linux::PsiStats::avg300);
-  add_psi("psi_full_avg10", "percent", full, &platform::linux::PsiStats::avg10);
-  add_psi("psi_full_avg60", "percent", full, &platform::linux::PsiStats::avg60);
-  add_psi("psi_full_avg300", "percent", full, &platform::linux::PsiStats::avg300);
+  add_psi("psi_some_avg10", "percent", some, &platform::PsiStats::avg10);
+  add_psi("psi_some_avg60", "percent", some, &platform::PsiStats::avg60);
+  add_psi("psi_some_avg300", "percent", some, &platform::PsiStats::avg300);
+  add_psi("psi_full_avg10", "percent", full, &platform::PsiStats::avg10);
+  add_psi("psi_full_avg60", "percent", full, &platform::PsiStats::avg60);
+  add_psi("psi_full_avg300", "percent", full, &platform::PsiStats::avg300);
 
   return facts;
 }

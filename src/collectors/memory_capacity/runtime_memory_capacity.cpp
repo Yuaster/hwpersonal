@@ -12,8 +12,8 @@
 #include <map>
 #include <string>
 #include <utility>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/memory.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -69,7 +69,7 @@ FactList MemoryCapacityRuntimeCollector::run(
         "AnonHugePages",  "ShmemHugePages", "ShmemPmdMapped", "FilePmdMapped",
         "Zswap",          "Zswapped",      "PerCpu",
     };
-    const auto values = platform::linux::read_proc_meminfo();
+    const auto values = platform::read_proc_meminfo();
     JsonValue table = JsonValue::object();
     for (const auto& [key, value] : values) {
       bool selected = false;
@@ -95,7 +95,7 @@ FactList MemoryCapacityRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "cgroup_memory")) {
-    if (const auto info = platform::linux::read_cgroup_memory()) {
+    if (const auto info = platform::read_cgroup_memory()) {
       JsonValue row = JsonValue::object();
       if (info->max_raw) row["max_raw"] = *info->max_raw;
       if (info->max_unlimited) row["max_unlimited"] = true;
@@ -130,7 +130,7 @@ FactList MemoryCapacityRuntimeCollector::run(
         "pgsteal", "pgsteal_kswapd", "pgsteal_direct", "pgactivate",
         "pgdeactivate", "pgrefill", "pswpin", "pswpout",
     };
-    const auto stat = platform::linux::read_cgroup_memory_stat();
+    const auto stat = platform::read_cgroup_memory_stat();
     JsonValue table = JsonValue::object();
     for (const auto& [key, value] : stat) {
       bool selected = false;
@@ -158,7 +158,7 @@ FactList MemoryCapacityRuntimeCollector::run(
         "hugetlb", "swapcached", "workingset_refault_anon",
         "workingset_refault_file",
     };
-    const auto numa_stat = platform::linux::read_cgroup_memory_numa_stat();
+    const auto numa_stat = platform::read_cgroup_memory_numa_stat();
     JsonValue table = JsonValue::object();
     for (const auto& [key, nodes] : numa_stat) {
       bool selected = false;
@@ -183,7 +183,7 @@ FactList MemoryCapacityRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "oom_policy")) {
-    if (const auto policy = platform::linux::read_memory_oom_policy()) {
+    if (const auto policy = platform::read_memory_oom_policy()) {
       JsonValue row = JsonValue::object();
       if (policy->cgroup_oom_group_raw) row["cgroup_oom_group_raw"] = *policy->cgroup_oom_group_raw;
       if (policy->cgroup_oom_group) row["cgroup_oom_group"] = *policy->cgroup_oom_group;
@@ -202,7 +202,7 @@ FactList MemoryCapacityRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "cgroup_memory_events")) {
-    const auto events = platform::linux::read_cgroup_memory_events();
+    const auto events = platform::read_cgroup_memory_events();
     if (!events.empty()) {
       JsonValue table = JsonValue::object();
       for (const auto& [key, value] : events) table[key] = value;
@@ -214,7 +214,7 @@ FactList MemoryCapacityRuntimeCollector::run(
     }
   }
   if (config.enabled(collector, "cgroup_memory_events_local")) {
-    const auto events = platform::linux::read_cgroup_memory_events_local();
+    const auto events = platform::read_cgroup_memory_events_local();
     if (!events.empty()) {
       JsonValue table = JsonValue::object();
       for (const auto& [key, value] : events) table[key] = value;

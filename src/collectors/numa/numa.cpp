@@ -11,8 +11,8 @@
 #include <string>
 #include <utility>
 
-#include "hwpersonal/platform/linux/numa.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
+#include "hwpersonal/platform/api.hpp"
 
 namespace hwpersonal {
 
@@ -26,8 +26,8 @@ FactList NumaCollector::run(const CollectionConfig& config) const {
   JsonValue cpu_to_node = JsonValue::object();
   JsonValue node_details = JsonValue::array();
 
-  const auto online_nodes = platform::linux::read_numa_online_nodes();
-  const auto nodes = platform::linux::read_numa_nodes();
+  const auto online_nodes = platform::read_numa_online_nodes();
+  const auto nodes = platform::read_numa_nodes();
 
   for (const auto& info : nodes) {
     const std::string entry = "node" + std::to_string(info.node);

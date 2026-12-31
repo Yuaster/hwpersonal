@@ -5,8 +5,8 @@
  */
 
 #include "hwpersonal/collectors.hpp"
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
 
 namespace hwpersonal {
 
@@ -14,12 +14,12 @@ CpuFrequencyCollector::CpuFrequencyCollector() : CollectorBase("cpu_frequency") 
 
 FactList CpuFrequencyCollector::run(const CollectionConfig& config) const {
   FactList facts;
-  const auto online = platform::linux::online_cpus();
+  const auto online = platform::online_cpus();
 
   if (config.enabled("cpu_frequency", "per_cpu_max_frequency_khz")) {
     JsonValue values = JsonValue::object();
     for (int cpu : online) {
-      if (const auto value = platform::linux::read_cpu_max_frequency_khz(cpu)) {
+      if (const auto value = platform::read_cpu_max_frequency_khz(cpu)) {
         values["cpu" + std::to_string(cpu)] = *value;
       }
     }
@@ -36,7 +36,7 @@ FactList CpuFrequencyCollector::run(const CollectionConfig& config) const {
   if (config.enabled("cpu_frequency", "base_frequency_mhz")) {
     JsonValue values = JsonValue::object();
     for (int cpu : online) {
-      if (const auto value = platform::linux::read_cpu_base_frequency_mhz(cpu)) {
+      if (const auto value = platform::read_cpu_base_frequency_mhz(cpu)) {
         values["cpu" + std::to_string(cpu)] = *value;
       }
     }

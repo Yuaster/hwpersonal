@@ -2,10 +2,11 @@
 
 #include <vector>
 
+#include "hwpersonal/platform/cpu.hpp"
+
 namespace hwpersonal::platform::linux {
 
-// Dynamic CPU-set reader for the current process (hwloc-adapted; BSD-3-Clause;
-// see docs/licenses/hwloc-COPYING).
 std::vector<int> read_allowed_cpus();
+bool bind_current_thread_to_cpu(int cpu);
 
 }  // namespace hwpersonal::platform::linux

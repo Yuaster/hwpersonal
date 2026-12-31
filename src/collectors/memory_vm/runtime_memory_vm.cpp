@@ -5,12 +5,10 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
-#include <unistd.h>
-
 #include <string>
 #include <utility>
+#include "hwpersonal/platform/api.hpp"
 
-#include "hwpersonal/platform/linux/memory.hpp"
 
 namespace hwpersonal {
 
@@ -27,7 +25,7 @@ FactList MemoryVmRuntimeCollector::run(
              FactStatus::Ok, "runtime");
   }
 
-  const long page_bytes = sysconf(_SC_PAGESIZE);
+  const long long page_bytes = platform::page_size_bytes();
   if (config.enabled(collector, "base_page_bytes")) {
     if (page_bytes > 0) {
       add_fact(facts, collector, "base_page_bytes", page_bytes, "bytes", FactStatus::Ok,
@@ -39,7 +37,7 @@ FactList MemoryVmRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "transparent_hugepage")) {
-    if (const auto thp = platform::linux::read_thp_info()) {
+    if (const auto thp = platform::read_thp_info()) {
       JsonValue value = JsonValue::object();
       if (!thp->enabled.empty()) value["enabled"] = thp->enabled;
       if (!thp->defrag.empty()) value["defrag"] = thp->defrag;
@@ -53,7 +51,7 @@ FactList MemoryVmRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "hugepages")) {
-    const auto pools = platform::linux::read_global_hugepage_pools();
+    const auto pools = platform::read_global_hugepage_pools();
     if (!pools.empty()) {
       JsonValue table = JsonValue::object();
       for (const auto& pool : pools) {
@@ -86,7 +84,7 @@ FactList MemoryVmRuntimeCollector::run(
   }
 
   if (config.enabled(collector, "zone_watermarks")) {
-    const auto zones = platform::linux::read_zone_watermarks(page_bytes);
+    const auto zones = platform::read_zone_watermarks(page_bytes);
     if (!zones.empty()) {
       JsonValue rows = JsonValue::array();
       for (const auto& zone : zones) {
