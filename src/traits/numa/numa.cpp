@@ -46,6 +46,10 @@ void append_numa(const FactLayer& facts, JsonValue& out) {
         numa["numa_mode"] = "uma";
       } else if (nodes == packages) {
         numa["numa_mode"] = "numa";
+      } else if (nodes == packages * 2) {
+        numa["numa_mode"] = "nps2_or_snc2";
+      } else if (nodes == packages * 4) {
+        numa["numa_mode"] = "nps4_or_snc4";
       } else if (nodes > packages) {
         numa["numa_mode"] = "subnuma_or_snc";
       } else {

@@ -155,6 +155,23 @@ int main() {
   if (performance.load(performance_path)) {
     return 32;
   }
+  if (!write_file(performance_path,
+                  R"({"memory_benchmark":{"working_set_bytes":1048576,"duration_ms":50,"thread_counts":[4,1,2,2]}})")) {
+    return 33;
+  }
+  if (!performance.load(performance_path) ||
+      performance.memory_benchmark_working_set_bytes() != 1048576 ||
+      performance.memory_benchmark_duration_ms() != 50 ||
+      performance.memory_benchmark_thread_counts() != std::vector<int>({1, 2, 4})) {
+    return 34;
+  }
+  if (!write_file(performance_path,
+                  R"({"memory_benchmark":{"working_set_bytes":1024}})")) {
+    return 35;
+  }
+  if (performance.load(performance_path)) {
+    return 36;
+  }
   std::remove(performance_path.c_str());
 
   std::remove(config_path.c_str());

@@ -19,7 +19,7 @@ int main() {
   if (!result.errors.empty() || !result.validation_errors.empty()) {
     return 2;
   }
-  if (result.scheduled_collectors.size() != 11) {
+  if (result.scheduled_collectors.size() != 15) {
     return 3;
   }
   const char* required[] = {
@@ -38,6 +38,11 @@ int main() {
       "disk_io_runtime.io_pressure",
       "disk_space_runtime.filesystems",
       "disk_health_runtime.disk_health",
+      "memory_capacity_runtime.meminfo",
+      "memory_pressure_runtime.memory_pressure",
+      "memory_vm_runtime.base_page_bytes",
+      "memory_performance_runtime.memory_performance",
+      "memory_performance_runtime.memory_pmu",
   };
   for (const char* path : required) {
     if (result.snapshot.facts.find(path) == nullptr) {

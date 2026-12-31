@@ -108,6 +108,10 @@ RuntimeDispatchResult RuntimeFactDispatchBus::dispatch(
   context.disk_benchmark_file_size_bytes = options.disk_benchmark_file_size_bytes;
   context.disk_benchmark_duration_ms = options.disk_benchmark_duration_ms;
   context.disk_benchmark_allow_write = options.disk_benchmark_allow_write;
+  context.memory_benchmark_working_set_bytes =
+      options.memory_benchmark_working_set_bytes;
+  context.memory_benchmark_duration_ms = options.memory_benchmark_duration_ms;
+  context.memory_benchmark_thread_counts = options.memory_benchmark_thread_counts;
   context.sample_cache =
       std::make_shared<platform::linux::RuntimeSampleCache>(options.sample_window_ms);
 

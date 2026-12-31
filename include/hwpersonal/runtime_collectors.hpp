@@ -24,6 +24,9 @@ struct RuntimeCollectionContext {
   long long disk_benchmark_file_size_bytes = 16LL * 1024LL * 1024LL;
   int disk_benchmark_duration_ms = 200;
   bool disk_benchmark_allow_write = false;
+  long long memory_benchmark_working_set_bytes = 64LL * 1024LL * 1024LL;
+  int memory_benchmark_duration_ms = 200;
+  std::vector<int> memory_benchmark_thread_counts = {1, 2, 4, 8, 16};
   std::shared_ptr<platform::linux::RuntimeSampleCache> sample_cache;
 };
 
@@ -124,6 +127,34 @@ class DiskHealthRuntimeCollector final : public RuntimeCollectorBase {
 class DiskPerformanceRuntimeCollector final : public RuntimeCollectorBase {
  public:
   DiskPerformanceRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class MemoryCapacityRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  MemoryCapacityRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class MemoryPressureRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  MemoryPressureRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class MemoryVmRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  MemoryVmRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class MemoryPerformanceRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  MemoryPerformanceRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
 };

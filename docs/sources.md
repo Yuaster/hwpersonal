@@ -199,6 +199,23 @@
 
 磁盘 collector 的许可证/来源记录与 node_exporter 原有记录共享 `docs/licenses/node-exporter-LICENSE`；运行时外部工具 `smartctl` 由系统安装（`smartmontools`，GPL-2.0），项目不链接或内嵌其源码。
 
+### 2.14 内存 collector 移植与来源
+
+内存静态/动态 collector 位于 `src/collectors/memory_*`，平台辅助读取位于 `src/platform/linux/memory.cpp`，traits 位于 `src/traits/memory_*`。
+
+| 上游来源 | 本项目实现 | 适配内容 |
+|---|---|---|
+| `open-mpi/hwloc` 2.16.0 `hwloc/topology-linux.c`（BSD-3-Clause）的 `read_node_initiators` / `memory_side_cache` 读取逻辑 | `src/platform/linux/memory.cpp` `read_memory_access_attributes()`、`read_memory_side_caches()`；`src/collectors/memory_topology/memory_topology.cpp` | 保留检查 `/sys/devices/system/node/nodeN/access1/initiators` 优先、回退 `access0` 的规则；读取 `read_bandwidth`、`read_latency`、`write_bandwidth`、`write_latency`；读取 `memory_side_cache/index*` 的 `size`、`line_size`、`indexing`、`write_policy`；本项目额外派生 memory tiers 与 NUMANode 拓扑属性 |
+| `prometheus/node_exporter` `collector/meminfo_linux.go`（Apache-2.0） | `src/platform/linux/memory.cpp` `read_proc_meminfo()`；`src/collectors/memory_capacity/runtime_memory_capacity.cpp` | 解析 `/proc/meminfo` 字段并保留 node_exporter 的字节/计数分类语义；输出归一化 `meminfo` 表；cgroup v2 `memory.*` 按 Linux cgroup 接口自行解析 |
+| `prometheus/node_exporter` `collector/pressure_linux.go`（Apache-2.0） | `src/collectors/memory_pressure/runtime_memory_pressure.cpp`、`src/platform/linux/memory.cpp` | 复用 `/proc/pressure/memory` 的 PSI `some/full`、`avg10/60/300`、`total` 语义，并扩展到 cgroup `memory.pressure` |
+| `google/cadvisor`（Apache-2.0）和 `influxdata/telegraf`（MIT）的内存/cgroup v2 字段映射参考 | `src/collectors/memory_capacity/runtime_memory_capacity.cpp`、`src/collectors/memory_vm/runtime_memory_vm.cpp` | 参考 `memory.current/max/high/low/min/swap.*/stat/events/numa_stat/oom.group`、THP/hugepages 字段清单；解析逻辑为本项目使用 Linux cgroup/sysfs/procfs 接口自行实现，未复制其源码；`meminfo`/`memory.stat`/`memory.numa_stat` 仅输出与容量、占用、回收和缺页决策相关的字段子集；全局大页按 `/sys/kernel/mm/hugepages/hugepages-*` 枚举所有页大小并回退 `/proc/meminfo`；OOM 策略同时读取 `/proc/sys/vm/{overcommit_memory,panic_on_oom,oom_kill_allocating_task}` |
+| DMTF SMBIOS 3.x 规范；MIT `smbios-lib` 字段命名参考；Linux kernel `/sys/firmware/dmi/tables/DMI` | `src/platform/linux/memory.cpp` `parse_smbios_memory_devices()`、`read_smbios_memory_channel_count()`；`src/collectors/memory_devices/memory_devices.cpp` | 自行解析 SMBIOS Type 17 Memory Device 与 Type 37 Memory Channel，只提取容量、类型、速率、配置速率、数据位宽、memory technology、非易失/易失容量及已填充通道数；派生整机/每插槽理论峰值带宽，单 memory tier 时派生容量加权每节点估算；不采集厂商、型号、序列号、locator 等库存字符串；未复制 GPL `dmidecode`/`lshw` 源码 |
+| Linux kernel CXL sysfs ABI（`/sys/bus/cxl/devices`） | `src/platform/linux/memory.cpp` `read_cxl_memory_entries()`；`src/collectors/memory_topology/memory_topology.cpp` | 读取 `region*`/`mem*` 的 size、ram_size、pmem_size、numa_node、interleave_ways、interleave_granularity、target_count；不链接 `libcxl`/`ndctl`，不读取序列号等身份字段 |
+| STREAM benchmark 思路 / `bsc-mem/Mess-2.0`（BSD-3-Clause）的带宽-延迟测试设计思路 / Linux kernel pointer-chase 微基准与 `set_mempolicy` 绑内存节点机制 | `src/collectors/memory_performance/runtime_memory_benchmark.cpp`、`src/platform/linux/memory.cpp` | 本项目自行实现单线程 read/write/copy/triad 带宽及逐 pass 标准差、pointer-chase 延迟及分块标准差、core-first 多线程扩展以及 NUMA CPU node × memory node `MPOL_BIND` 矩阵测量（含 local/remote 标记）；不复制 STREAM/LIKWID/Mess 源码 |
+| Linux `perf_event_open` ABI；`intel/pcm`（BSD-3-Clause）与 `libpfm4`（BSD-3-Clause）的内存层次/TLB/bus 事件命名参考 | `src/platform/linux/pmu.cpp`、`src/collectors/memory_performance/runtime_memory_benchmark.cpp` | 自行实现通用 per-thread `perf_event_open` 读取与多路复用缩放，采集 cycles/instructions/cache/LLC/L1D/dTLB/iTLB/bus_cycles 等事件并派生 IPC、miss ratio、MPKI；不链接 Intel PCM/libpfm4，不复制其源码；权限不足时输出 `n/a` |
+
+内存 collector 默认不链接任何内存库；`hwloc`/`node_exporter` 既有许可证文件沿用 `docs/licenses/hwloc-COPYING`、`docs/licenses/node-exporter-LICENSE`。
+
 ## 3. 非直接复制部分
 
 以下内容仍为本项目自身的薄封装，不涉及重新实现上游检测算法：

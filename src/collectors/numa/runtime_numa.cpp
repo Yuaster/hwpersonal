@@ -7,12 +7,15 @@
 
 #include "hwpersonal/runtime_collectors.hpp"
 
+#include <unistd.h>
+
 #include <map>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "hwpersonal/platform/linux/memory.hpp"
 #include "hwpersonal/platform/linux/numa.hpp"
 #include "hwpersonal/utils/json_helpers.hpp"
 
@@ -126,6 +129,9 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
       if (node.memory.total_bytes >= 0) row["total_bytes"] = node.memory.total_bytes;
       if (node.memory.free_bytes >= 0) row["free_bytes"] = node.memory.free_bytes;
       if (node.memory.used_bytes >= 0) row["used_bytes"] = node.memory.used_bytes;
+      if (node.memory.anon_hugepages_bytes >= 0) {
+        row["anon_hugepages_bytes"] = node.memory.anon_hugepages_bytes;
+      }
       if (!row.empty()) table["node" + std::to_string(node.node)] = std::move(row);
     }
     if (!table.empty()) {
@@ -160,6 +166,43 @@ FactList NumaRuntimeCollector::run(const CollectionConfig& config,
       add_fact(facts, collector, "numa_node_hugepages", nullptr, "table",
                FactStatus::NotAvailable,
                "sysfs:/sys/devices/system/node/node*/hugepages/hugepages-*");
+    }
+  }
+
+  if (config.enabled(collector, "numa_node_stats")) {
+    const auto stats = platform::linux::read_numa_node_stats();
+    JsonValue table = JsonValue::object();
+    for (const auto& [node, values] : stats) {
+      JsonValue row = JsonValue::object();
+      for (const auto& [key, value] : values) row[key] = value;
+      table["node" + std::to_string(node)] = std::move(row);
+    }
+    if (!table.empty()) {
+      add_fact(facts, collector, "numa_node_stats", std::move(table), "table",
+               FactStatus::Ok, "sysfs:/sys/devices/system/node/node*/numastat");
+    } else {
+      add_fact(facts, collector, "numa_node_stats", nullptr, "table",
+               FactStatus::NotAvailable,
+               "sysfs:/sys/devices/system/node/node*/numastat");
+    }
+  }
+
+  if (config.enabled(collector, "process_numa_maps")) {
+    const auto pages = platform::linux::read_process_numa_maps_pages();
+    if (pages) {
+      const long page_bytes = sysconf(_SC_PAGESIZE);
+      JsonValue table = JsonValue::object();
+      for (const auto& [node, count] : *pages) {
+        JsonValue row = JsonValue::object();
+        row["pages"] = count;
+        if (page_bytes > 0) row["bytes"] = count * page_bytes;
+        table["node" + std::to_string(node)] = std::move(row);
+      }
+      add_fact(facts, collector, "process_numa_maps", std::move(table), "table",
+               FactStatus::Ok, "procfs:/proc/self/numa_maps");
+    } else {
+      add_fact(facts, collector, "process_numa_maps", nullptr, "table",
+               FactStatus::NotAvailable, "procfs:/proc/self/numa_maps");
     }
   }
 

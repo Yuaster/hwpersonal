@@ -267,6 +267,16 @@
       "device_count": true,
       "devices": true,
       "device_mapping": true
+    },
+    "memory_topology": {
+      "memory_access_attributes": true,
+      "memory_side_cache": true,
+      "memory_tiers": true,
+      "cxl_devices": true
+    },
+    "memory_devices": {
+      "memory_devices": true,
+      "memory_summary": true
     }
   }
 }

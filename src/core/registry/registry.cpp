@@ -34,6 +34,8 @@ const std::vector<CollectorPtr>& registered_collectors() {
       std::make_shared<IsaX86Collector>(),
       std::make_shared<IsaArmCollector>(),
       std::make_shared<DiskDevicesCollector>(),
+      std::make_shared<MemoryTopologyCollector>(),
+      std::make_shared<MemoryDevicesCollector>(),
   };
   return collectors;
 }
@@ -52,6 +54,10 @@ const std::vector<RuntimeCollectorPtr>& registered_runtime_collectors() {
       std::make_shared<DiskSpaceRuntimeCollector>(),
       std::make_shared<DiskHealthRuntimeCollector>(),
       std::make_shared<DiskPerformanceRuntimeCollector>(),
+      std::make_shared<MemoryCapacityRuntimeCollector>(),
+      std::make_shared<MemoryPressureRuntimeCollector>(),
+      std::make_shared<MemoryVmRuntimeCollector>(),
+      std::make_shared<MemoryPerformanceRuntimeCollector>(),
   };
   return collectors;
 }

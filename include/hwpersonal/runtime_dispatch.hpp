@@ -21,6 +21,9 @@ struct RuntimeDispatchOptions {
   long long disk_benchmark_file_size_bytes = 16LL * 1024LL * 1024LL;
   int disk_benchmark_duration_ms = 200;
   bool disk_benchmark_allow_write = false;
+  long long memory_benchmark_working_set_bytes = 64LL * 1024LL * 1024LL;
+  int memory_benchmark_duration_ms = 200;
+  std::vector<int> memory_benchmark_thread_counts = {1, 2, 4, 8, 16};
 };
 
 // Independent wrapper for a dynamic CPU fact snapshot. Unlike the static

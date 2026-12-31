@@ -36,6 +36,8 @@ set(HWPERSONAL_SOURCES
     src/platform/linux/runtime_cpu.cpp
     src/platform/linux/runtime_devices.cpp
     src/platform/linux/storage.cpp
+    src/platform/linux/memory.cpp
+    src/platform/linux/pmu.cpp
     src/platform/x86/cpuid.cpp
     src/platform/x86/cpuid_cache.cpp
     src/platform/x86/cpuid_topology.cpp
@@ -69,6 +71,12 @@ set(HWPERSONAL_SOURCES
     src/collectors/disk_space/runtime_disk_space.cpp
     src/collectors/disk_health/runtime_disk_health.cpp
     src/collectors/disk_performance/runtime_disk_benchmark.cpp
+    src/collectors/memory_topology/memory_topology.cpp
+    src/collectors/memory_devices/memory_devices.cpp
+    src/collectors/memory_capacity/runtime_memory_capacity.cpp
+    src/collectors/memory_pressure/runtime_memory_pressure.cpp
+    src/collectors/memory_vm/runtime_memory_vm.cpp
+    src/collectors/memory_performance/runtime_memory_benchmark.cpp
     src/traits/traits_builder.cpp
     src/traits/cpu_arch/cpu_arch.cpp
     src/traits/cpu_microarch/cpu_microarch.cpp
@@ -98,6 +106,12 @@ set(HWPERSONAL_SOURCES
     src/traits/disk_space/runtime_disk_space.cpp
     src/traits/disk_health/runtime_disk_health.cpp
     src/traits/disk_performance/runtime_disk_performance.cpp
+    src/traits/memory_topology/memory_topology.cpp
+    src/traits/memory_devices/memory_devices.cpp
+    src/traits/memory_capacity/runtime_memory_capacity.cpp
+    src/traits/memory_pressure/runtime_memory_pressure.cpp
+    src/traits/memory_vm/runtime_memory_vm.cpp
+    src/traits/memory_performance/runtime_memory_performance.cpp
     src/traits/combined_cpu/combined_cpu.cpp
 )
 
@@ -134,6 +148,8 @@ set(HWPERSONAL_TEST_COLLECTORS
     cache_l3
     cache_other
     disk_devices
+    memory_topology
+    memory_devices
 )
 
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
@@ -149,6 +165,12 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
     target_link_libraries(hwpersonal_platform_fallback_test PRIVATE hwpersonal_core)
     add_test(NAME platform_fallback COMMAND hwpersonal_platform_fallback_test)
 endif()
+
+add_executable(hwpersonal_memory_platform_test
+    tests/unit/memory_platform_test.cpp
+)
+target_link_libraries(hwpersonal_memory_platform_test PRIVATE hwpersonal_core)
+add_test(NAME memory_platform COMMAND hwpersonal_memory_platform_test)
 
 add_executable(hwpersonal_fact_dispatch_bus_test
     tests/unit/fact_dispatch_bus_test.cpp

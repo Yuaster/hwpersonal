@@ -11,6 +11,7 @@ struct NumaNodeMemoryInfo {
   long long total_bytes = -1;
   long long free_bytes = -1;
   long long used_bytes = -1;
+  long long anon_hugepages_bytes = -1;
 };
 
 struct NumaNodeInfo {

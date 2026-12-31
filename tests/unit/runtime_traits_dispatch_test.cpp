@@ -41,6 +41,10 @@ int main() {
       "disk_io_runtime",
       "disk_space_runtime",
       "disk_health_runtime",
+      "memory_capacity_runtime",
+      "memory_pressure_runtime",
+      "memory_vm_runtime",
+      "memory_performance_runtime",
   };
   for (const char* key : required_traits) {
     if (!result.traits.data.contains(key)) {

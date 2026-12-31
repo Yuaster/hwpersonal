@@ -460,6 +460,50 @@ std::vector<TopologyObject> build_storage_children(const FactLayer& facts) {
 std::vector<TopologyObject> build_memory_children(const FactLayer& facts,
                                                   const TopologyObject& root) {
   std::vector<TopologyObject> nodes;
+  const auto* access_attributes =
+      fact_value(facts, "memory_topology.memory_access_attributes");
+  const auto* side_caches = fact_value(facts, "memory_topology.memory_side_cache");
+  const auto* tiers = fact_value(facts, "memory_topology.memory_tiers");
+  auto enrich_memory_node = [&](TopologyObject& node) {
+    const std::string key = "node" + std::to_string(node.os_index);
+    if (access_attributes != nullptr && access_attributes->is_object()) {
+      const auto it = access_attributes->find(key);
+      if (it != access_attributes->end() && !it->is_null()) {
+        node.attributes["memory_access_attributes"] = *it;
+      }
+    }
+    if (side_caches != nullptr && side_caches->is_object()) {
+      const auto it = side_caches->find(key);
+      if (it != side_caches->end() && !it->is_null()) {
+        node.attributes["memory_side_cache"] = *it;
+      }
+    }
+    if (tiers != nullptr && tiers->is_object()) {
+      const auto tier_list = tiers->find("tiers");
+      if (tier_list != tiers->end() && tier_list->is_array()) {
+        for (const auto& tier : *tier_list) {
+          if (!tier.is_object()) continue;
+          const auto tier_id = tier.find("tier");
+          const auto tier_nodes = tier.find("nodes");
+          if (tier_id == tier.end() || tier_nodes == tier.end() ||
+              !tier_id->is_number_integer() || !tier_nodes->is_array()) {
+            continue;
+          }
+          bool contains = false;
+          for (const auto& item : *tier_nodes) {
+            if (item.is_number_integer() && item.get<int>() == node.os_index) {
+              contains = true;
+              break;
+            }
+          }
+          if (contains) {
+            node.attributes["memory_tier"] = *tier_id;
+            break;
+          }
+        }
+      }
+    }
+  };
   const auto* details = fact_value(facts, "numa.numa_node_details");
   if (details != nullptr && details->is_array()) {
     for (const auto& row : *details) {
@@ -475,6 +519,7 @@ std::vector<TopologyObject> build_memory_children(const FactLayer& facts,
           node.attributes[field] = *it;
         }
       }
+      enrich_memory_node(node);
       nodes.push_back(std::move(node));
     }
   }
@@ -491,6 +536,7 @@ std::vector<TopologyObject> build_memory_children(const FactLayer& facts,
           node.cpuset = parse_int_array(it.value());
           node.nodeset = {id};
           node.attributes["cpu_count"] = static_cast<int>(node.cpuset.size());
+          enrich_memory_node(node);
           nodes.push_back(std::move(node));
         } catch (...) {
           continue;

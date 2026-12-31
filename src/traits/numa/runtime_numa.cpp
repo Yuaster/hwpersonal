@@ -12,7 +12,7 @@ void append_numa_runtime(const FactLayer& facts, JsonValue& out) {
       {"numa_available", "numa_policy_mode", "numa_policy_nodemask",
        "numa_preferred_node", "numa_interleave_node", "numa_mems_allowed",
        "numa_run_node_mask", "numa_cpuset_mems_effective", "numa_balancing",
-       "numa_weighted_interleave_weights"});
+       "numa_node_stats", "process_numa_maps", "numa_weighted_interleave_weights"});
 
   const auto* node_memory =
       trait_fact_value(facts, "numa_runtime.numa_node_memory_bytes");

@@ -130,7 +130,8 @@ bool PerformanceConfig::load(const std::string& path) {
   }
   for (auto it = root.begin(); it != root.end(); ++it) {
     if (it.key() != "version" && it.key() != "core_to_core_latency" &&
-        it.key() != "multithread" && it.key() != "disk_benchmark") {
+        it.key() != "multithread" && it.key() != "disk_benchmark" &&
+        it.key() != "memory_benchmark") {
       return fail("unknown top-level performance config key: " + it.key());
     }
   }
@@ -244,6 +245,49 @@ bool PerformanceConfig::load(const std::string& path) {
     }
   }
 
+  long long memory_working_set = 64LL * 1024LL * 1024LL;
+  int memory_duration_ms = 200;
+  std::vector<int> memory_thread_counts = {1, 2, 4, 8, 16};
+  if (const auto it = root.find("memory_benchmark"); it != root.end()) {
+    if (!it->is_object()) {
+      return fail("performance config 'memory_benchmark' must be an object");
+    }
+    for (auto field = it->begin(); field != it->end(); ++field) {
+      if (field.key() != "working_set_bytes" && field.key() != "duration_ms" &&
+          field.key() != "thread_counts") {
+        return fail("unknown memory_benchmark config key: " + field.key());
+      }
+    }
+    if (const auto ws_it = it->find("working_set_bytes"); ws_it != it->end()) {
+      if (!ws_it->is_number_integer() || ws_it->get<long long>() < 4096) {
+        return fail("memory_benchmark.working_set_bytes must be an integer >= 4096");
+      }
+      memory_working_set = ws_it->get<long long>();
+    }
+    if (const auto duration_it = it->find("duration_ms"); duration_it != it->end()) {
+      if (!duration_it->is_number_integer() || duration_it->get<int>() < 1) {
+        return fail("memory_benchmark.duration_ms must be an integer >= 1");
+      }
+      memory_duration_ms = duration_it->get<int>();
+    }
+    if (const auto counts_it = it->find("thread_counts"); counts_it != it->end()) {
+      if (!counts_it->is_array() || counts_it->empty()) {
+        return fail("memory_benchmark.thread_counts must be a non-empty array");
+      }
+      memory_thread_counts.clear();
+      for (const auto& count : *counts_it) {
+        if (!count.is_number_integer() || count.get<int>() < 1) {
+          return fail("memory_benchmark.thread_counts entries must be integers >= 1");
+        }
+        memory_thread_counts.push_back(count.get<int>());
+      }
+      std::sort(memory_thread_counts.begin(), memory_thread_counts.end());
+      memory_thread_counts.erase(
+          std::unique(memory_thread_counts.begin(), memory_thread_counts.end()),
+          memory_thread_counts.end());
+    }
+  }
+
   core_to_core_max_cpus_ = max_cpus;
   multithread_thread_counts_ = std::move(thread_counts);
   multithread_duration_ms_ = duration_ms;
@@ -252,6 +296,9 @@ bool PerformanceConfig::load(const std::string& path) {
   disk_benchmark_file_size_bytes_ = disk_file_size;
   disk_benchmark_duration_ms_ = disk_duration_ms;
   disk_benchmark_allow_write_ = disk_allow_write;
+  memory_benchmark_working_set_bytes_ = memory_working_set;
+  memory_benchmark_duration_ms_ = memory_duration_ms;
+  memory_benchmark_thread_counts_ = std::move(memory_thread_counts);
   return true;
 }
 

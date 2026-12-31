@@ -115,6 +115,18 @@ class DiskDevicesCollector final : public CollectorBase {
   FactList run(const CollectionConfig& config) const override;
 };
 
+class MemoryTopologyCollector final : public CollectorBase {
+ public:
+  MemoryTopologyCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
+class MemoryDevicesCollector final : public CollectorBase {
+ public:
+  MemoryDevicesCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
 using CollectorPtr = std::shared_ptr<Collector>;
 
 const std::vector<CollectorPtr>& registered_collectors();

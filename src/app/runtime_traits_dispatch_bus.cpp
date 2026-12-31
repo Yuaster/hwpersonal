@@ -24,6 +24,10 @@ const std::vector<RuntimeTraitsFeatureEntry>& registered_runtime_traits_features
       {"disk_space_runtime", traits::append_disk_space_runtime},
       {"disk_health_runtime", traits::append_disk_health_runtime},
       {"disk_performance_runtime", traits::append_disk_performance_runtime},
+      {"memory_capacity_runtime", traits::append_memory_capacity_runtime},
+      {"memory_pressure_runtime", traits::append_memory_pressure_runtime},
+      {"memory_vm_runtime", traits::append_memory_vm_runtime},
+      {"memory_performance_runtime", traits::append_memory_performance_runtime},
   };
   return features;
 }

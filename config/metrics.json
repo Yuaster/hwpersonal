@@ -93,6 +93,8 @@
       "numa_balancing": true,
       "numa_node_memory_bytes": true,
       "numa_node_hugepages": true,
+      "numa_node_stats": true,
+      "process_numa_maps": true,
       "numa_weighted_interleave_weights": true
     },
     "disk_io_runtime": {
@@ -113,6 +115,32 @@
     },
     "disk_performance_runtime": {
       "disk_performance": false
+    },
+    "memory_capacity_runtime": {
+      "sample_window_ms": true,
+      "meminfo": true,
+      "cgroup_memory": true,
+      "cgroup_memory_stat": true,
+      "cgroup_memory_numa_stat": true,
+      "oom_policy": true,
+      "cgroup_memory_events": true,
+      "cgroup_memory_events_local": true
+    },
+    "memory_pressure_runtime": {
+      "sample_window_ms": true,
+      "memory_pressure": true,
+      "cgroup_memory_pressure": true
+    },
+    "memory_vm_runtime": {
+      "sample_window_ms": true,
+      "base_page_bytes": true,
+      "transparent_hugepage": true,
+      "hugepages": true,
+      "zone_watermarks": true
+    },
+    "memory_performance_runtime": {
+      "memory_performance": true,
+      "memory_pmu": true
     }
   }
 }

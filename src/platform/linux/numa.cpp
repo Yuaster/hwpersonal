@@ -234,6 +234,7 @@ std::vector<NumaNodeInfo> read_numa_nodes() {
       const auto total = parse_meminfo_kb(*meminfo, "MemTotal");
       const auto free_kb = parse_meminfo_kb(*meminfo, "MemFree");
       const auto used_kb = parse_meminfo_kb(*meminfo, "MemUsed");
+      const auto anon_huge_kb = parse_meminfo_kb(*meminfo, "AnonHugePages");
       if (total) info.memory.total_bytes = *total * 1024LL;
       if (free_kb) info.memory.free_bytes = *free_kb * 1024LL;
       if (used_kb) {
@@ -241,6 +242,7 @@ std::vector<NumaNodeInfo> read_numa_nodes() {
       } else if (total && free_kb) {
         info.memory.used_bytes = (*total - *free_kb) * 1024LL;
       }
+      if (anon_huge_kb) info.memory.anon_hugepages_bytes = *anon_huge_kb * 1024LL;
     }
     result.push_back(std::move(info));
   }

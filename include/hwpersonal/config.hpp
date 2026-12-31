@@ -42,6 +42,13 @@ class PerformanceConfig {
   }
   int disk_benchmark_duration_ms() const { return disk_benchmark_duration_ms_; }
   bool disk_benchmark_allow_write() const { return disk_benchmark_allow_write_; }
+  long long memory_benchmark_working_set_bytes() const {
+    return memory_benchmark_working_set_bytes_;
+  }
+  int memory_benchmark_duration_ms() const { return memory_benchmark_duration_ms_; }
+  const std::vector<int>& memory_benchmark_thread_counts() const {
+    return memory_benchmark_thread_counts_;
+  }
   const std::string& last_error() const { return last_error_; }
 
  private:
@@ -55,6 +62,9 @@ class PerformanceConfig {
   long long disk_benchmark_file_size_bytes_ = 16LL * 1024LL * 1024LL;
   int disk_benchmark_duration_ms_ = 200;
   bool disk_benchmark_allow_write_ = false;
+  long long memory_benchmark_working_set_bytes_ = 64LL * 1024LL * 1024LL;
+  int memory_benchmark_duration_ms_ = 200;
+  std::vector<int> memory_benchmark_thread_counts_ = {1, 2, 4, 8, 16};
   std::string last_error_;
 };
 

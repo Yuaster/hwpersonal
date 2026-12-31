@@ -331,6 +331,12 @@ int run_cli(int argc, char** argv) {
           performance_config.disk_benchmark_file_size_bytes();
       options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
       options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
+      options.memory_benchmark_working_set_bytes =
+          performance_config.memory_benchmark_working_set_bytes();
+      options.memory_benchmark_duration_ms =
+          performance_config.memory_benchmark_duration_ms();
+      options.memory_benchmark_thread_counts =
+          performance_config.memory_benchmark_thread_counts();
       const RuntimeDispatchResult fact_result =
           fact_bus.dispatch(options, selected_collectors);
       if (!fact_result.errors.empty()) {
@@ -435,6 +441,12 @@ int run_cli(int argc, char** argv) {
           performance_config.disk_benchmark_file_size_bytes();
       options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
       options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
+      options.memory_benchmark_working_set_bytes =
+          performance_config.memory_benchmark_working_set_bytes();
+      options.memory_benchmark_duration_ms =
+          performance_config.memory_benchmark_duration_ms();
+      options.memory_benchmark_thread_counts =
+          performance_config.memory_benchmark_thread_counts();
       const RuntimeDispatchResult runtime_result = runtime_bus.dispatch(options);
       if (!runtime_result.errors.empty()) {
         print_errors(runtime_result.errors);
@@ -550,6 +562,12 @@ int run_cli(int argc, char** argv) {
         performance_config.disk_benchmark_file_size_bytes();
     options.disk_benchmark_duration_ms = performance_config.disk_benchmark_duration_ms();
     options.disk_benchmark_allow_write = performance_config.disk_benchmark_allow_write();
+    options.memory_benchmark_working_set_bytes =
+        performance_config.memory_benchmark_working_set_bytes();
+    options.memory_benchmark_duration_ms =
+        performance_config.memory_benchmark_duration_ms();
+    options.memory_benchmark_thread_counts =
+        performance_config.memory_benchmark_thread_counts();
 
     if (runtime_mode == "request") {
       RuntimeDispatchResult result = bus.dispatch(options, selected_collectors);
