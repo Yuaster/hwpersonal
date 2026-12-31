@@ -41,7 +41,6 @@ int main() {
       "numa_runtime",
       "disk_io_runtime",
       "disk_space_runtime",
-      "disk_health_runtime",
       "memory_capacity_runtime",
       "memory_pressure_runtime",
       "memory_vm_runtime",

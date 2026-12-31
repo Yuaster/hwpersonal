@@ -623,7 +623,7 @@ std::optional<std::string> run_command_capture(const std::vector<std::string>& a
     close(pipe_fd[0]);
     dup2(pipe_fd[1], STDOUT_FILENO);
     close(pipe_fd[1]);
-    // Bound optional external probes such as smartctl on a wedged device.
+    // Bound optional external command probes on a wedged device.
     alarm(5);
     const int devnull = open("/dev/null", O_WRONLY);
     if (devnull >= 0) {

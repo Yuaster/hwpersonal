@@ -110,9 +110,6 @@
       "sample_window_ms": true,
       "filesystems": true
     },
-    "disk_health_runtime": {
-      "disk_health": true
-    },
     "disk_performance_runtime": {
       "disk_performance": false
     },

@@ -1,0 +1,4 @@
+{
+  "view": "facts",
+  "parts": ["cpu_arch", "disk_devices"]
+}

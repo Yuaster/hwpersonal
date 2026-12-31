@@ -2,7 +2,7 @@
 
 C++ 实现的 CPU、本地块设备与内存硬件信息采集项目。目标是在 Linux 环境下采集 `x86_64` 与 `AArch64` 的 CPU 静态硬件事实、本地磁盘设备/容量/拓扑事实、内存拓扑/设备/运行时容量压力事实，输出可追溯、可分来源、可合并的 facts/traits 数据，为后续自适应推理引擎的策略选择器提供输入。
 
-当前已完成**静态事实层（facts）**采集、**CPU/磁盘/内存动态事实层**采集、**hwloc 风格拓扑树**投影、独立调度总线和 traits 聚合：17 个静态 collector + 16 个 CPU/NUMA/性能/磁盘/内存动态 collector 按硬件信息部位划分，静态开关由 `config/collectors.json` 控制，动态开关由 `config/metrics.json` 控制，性能微基准参数由 `config/performance.json` 控制，统一入口支持 `facts`、`traits`、`runtime`、`runtime-traits`、`complete-traits` 与 `topology` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`、`prometheus/node_exporter`、`numactl/numactl libnuma`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
+当前已完成**静态事实层（facts）**采集、**CPU/磁盘/内存动态事实层**采集、**hwloc 风格拓扑树**投影、独立调度总线和 traits 聚合：17 个静态 collector + 15 个 CPU/NUMA/性能/磁盘/内存动态 collector 按硬件信息部位划分，静态开关由 `config/collectors.json` 控制，动态开关由 `config/metrics.json` 控制，性能微基准参数由 `config/performance.json` 控制，统一入口支持 `facts`、`traits`、`runtime`、`runtime-traits`、`complete-traits` 与 `topology` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`、`prometheus/node_exporter`、`numactl/numactl libnuma`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
 
 ## 1. 目标与范围
 
@@ -196,7 +196,7 @@ FactDispatchBus::dispatch(selected_collectors)
 
 `RuntimeTraitsDispatchBus`（`include/hwpersonal/runtime_traits_dispatch.hpp`、`src/app/runtime_traits_dispatch_bus.cpp`）只消费 `RuntimeFactSnapshot` 或动态 `FactLayer`，不重新采集硬件，也不访问静态 `FactLayer`：
 
-- 特征函数按硬件部位放在 `src/traits/<硬件部位>/runtime_*.cpp`，每个动态 collector 对应一个动态特征函数，通过 `registered_runtime_traits_features()` 注册，共 16 个；
+- 特征函数按硬件部位放在 `src/traits/<硬件部位>/runtime_*.cpp`，每个动态 collector 对应一个动态特征函数，通过 `registered_runtime_traits_features()` 注册，共 15 个；
 - 特征 key 使用动态 collector 名（例如 `cpu_virtualization_runtime`、`cpu_utilization_runtime`、`cpu_quota_runtime`），与静态特征 key（例如 `cpu_frequency`、`cpu_cores`）不冲突；
 - `RuntimeTraitsLayer` 持有 `version`、`observed_at`、`mode`、`sample_window_ms`、动态 `source_facts` 和聚合后的 `data`；
 - 聚合内容包括利用率与每核百分比摘要、调度/PSI/节流聚合、resctrl 摘要、`numa_runtime` 的 NUMA policy/mems/run-node/cpuset/内存/大页/AnonHugePages/numastat/numa_maps 摘要、磁盘 IO/空间/健康/性能摘要，以及内存容量/有效预算/水位预留/每 NUMA 节点预算/OOM 策略/压力/THP/多页大小大页/带宽延迟/PMU 摘要等；
@@ -305,7 +305,6 @@ CPU 动态数据采用独立事实层总线和独立结果对象，与静态 `Fa
 | `cpu_performance_runtime` | `src/collectors/cpu_performance/runtime_benchmark.cpp` | CPU 微基准：单线程 `sustained_gflops_fp64/fp32`、`sustained_gops_int64`；多线程扩展 `multithread_gflops_fp64/fp32`、`multithread_gops_int64`、`multithread_scaling_summary`、`multithread_measurement_context`、`multithread_placement`、`multithread_smt_scaling`；`cache_latency_ns`、`cache_read_bandwidth_gbps`、`cache_write_bandwidth_gbps`、`core_to_core_latency_ns`、`core_to_core_latency_summary`；核间延迟参与 CPU 数由 `core_to_core_latency.max_cpus` 控制，线程扩展配置由 `config/performance.json` 的 `multithread` 控制 |
 | `disk_io_runtime` | `src/collectors/disk_io/runtime_disk_io.cpp` | `/proc/diskstats`：`disk_io_counters`、`disk_io_rates`（IOPS/bytes/s/平均延迟/busy）；cgroup v2：`cgroup_io_stat`、`cgroup_io_max`、`cgroup_io_weight`；IO PSI：`io_pressure` |
 | `disk_space_runtime` | `src/collectors/disk_space/runtime_disk_space.cpp` | `filesystems`：挂载点容量、free/avail/used、inode、只读状态 |
-| `disk_health_runtime` | `src/collectors/disk_health/runtime_disk_health.cpp` | `disk_health`：通过可选 `smartctl --json` 读取 ATA/SAS/NVMe 健康、温度、磨损、错误计数；工具不可用时按设备标记 `available: false` |
 | `disk_performance_runtime` | `src/collectors/disk_performance/runtime_disk_benchmark.cpp` | 可选文件型微基准 `disk_performance`：顺序/随机读、可选顺序/随机写；`config/metrics.json` 中默认关闭，参数由 `config/performance.json` 的 `disk_benchmark` 控制 |
 | `memory_capacity_runtime` | `src/collectors/memory_capacity/runtime_memory_capacity.cpp` | `meminfo`（决策相关字段子集）、cgroup v2 `cgroup_memory`（current/max/high/low/min/swap）、`cgroup_memory_stat`（占用/回收/缺页字段子集）、`cgroup_memory_numa_stat`（按节点占用字段子集）、`oom_policy`（cgroup oom.group、overcommit、panic_on_oom、oom_kill_allocating_task）、`cgroup_memory_events`、`cgroup_memory_events_local` |
 | `memory_pressure_runtime` | `src/collectors/memory_pressure/runtime_memory_pressure.cpp` | 系统 `memory_pressure` 与 cgroup `cgroup_memory_pressure` 的 PSI some/full avg10/60/300/total |
@@ -723,7 +722,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - 配置键与 collector 目录、traits 聚合目录保持一致；
 - 当前由 `src/config/config.cpp` 使用 `nlohmann/json` 解析并校验类型、顶层键和 bool 值，并提供 `last_error()`；
 - `config/collectors.schema.json` 记录配置 JSON Schema；静态/动态配置都使用这一格式；
-- `config/metrics.json` 的 `collectors` 包含 16 个 CPU/NUMA/性能/磁盘/内存动态 collector 的 bool 开关；`disk_performance_runtime` 默认关闭，`memory_performance_runtime` 默认开启（含 `memory_performance` 与 `memory_pmu`），其余默认开启；
+- `config/metrics.json` 的 `collectors` 包含 15 个 CPU/NUMA/性能/磁盘/内存动态 collector 的 bool 开关；`disk_performance_runtime` 默认关闭，`memory_performance_runtime` 默认开启（含 `memory_performance` 与 `memory_pmu`），其余默认开启；
 - `config/performance.json` 单独控制性能微基准参数，`runtime`、`runtime-traits`、`complete-traits` 默认读取该文件，也可用 `--performance-config PATH` 指定；
 - 静态 `FactDispatchBus` 与动态 `RuntimeFactDispatchBus` 在调用 collector 前按 `collector_enabled(collector)` 判断是否调度，调用后按 `enabled(collector, metric)` 过滤 fact；collector 内部仍保留同样的 metric 开关判断。
 
@@ -747,7 +746,6 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 | `disk_devices` | `device_count`、`devices`、`device_mapping` |
 | `disk_io_runtime` | `sample_window_ms`、`disk_io_counters`、`disk_io_rates`、`cgroup_io_stat`、`cgroup_io_max`、`cgroup_io_weight`、`io_pressure` |
 | `disk_space_runtime` | `sample_window_ms`、`filesystems` |
-| `disk_health_runtime` | `disk_health` |
 | `disk_performance_runtime` | `disk_performance`（默认 `false`） |
 | `memory_topology` | `memory_access_attributes`、`memory_side_cache`、`memory_tiers`、`cxl_devices` |
 | `memory_devices` | `memory_devices`、`memory_summary` |
@@ -822,7 +820,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 已完成的当前状态：
 
 - 静态事实层 17 个 collector 已实现，统一入口和 JSON 序列化已打通；
-- CPU/磁盘/内存动态事实层 16 个 runtime collector 已实现，独立 `RuntimeFactDispatchBus` 与静态 `FactDispatchBus` 分开运行，支持 request/timed 两种 CLI 采集形式；内存 `meminfo`/PSI 解析参考 `prometheus/node_exporter`，HMAT/memory-side cache 访问属性适配自 `open-mpi/hwloc`，SMBIOS 内存模块解析基于 DMTF SMBIOS 规范，`memory_capacity_runtime`/`memory_pressure_runtime`/`memory_vm_runtime`/`memory_performance_runtime` 默认开启；`memory_performance_runtime` 同时输出主动带宽/延迟微基准和通用 `perf_event_open` PMU 计数；
+- CPU/磁盘/内存动态事实层 15 个 runtime collector 已实现，独立 `RuntimeFactDispatchBus` 与静态 `FactDispatchBus` 分开运行，支持 request/timed 两种 CLI 采集形式；内存 `meminfo`/PSI 解析参考 `prometheus/node_exporter`，HMAT/memory-side cache 访问属性适配自 `open-mpi/hwloc`，SMBIOS 内存模块解析基于 DMTF SMBIOS 规范，`memory_capacity_runtime`/`memory_pressure_runtime`/`memory_vm_runtime`/`memory_performance_runtime` 默认开启；`memory_performance_runtime` 同时输出主动带宽/延迟微基准和通用 `perf_event_open` PMU 计数；
 - hwloc 风格拓扑投影和独立 `TopologyDispatchBus` 已实现，CLI 提供 `topology` 命令，输出 CPU 层级树、Cache/NUMANode 对象以及 `storage_children` 磁盘层级；
 - 新增 `cpu_microarch.microarchitecture` 微架构识别和 `cpu_mapping.per_core_details` 逐核明细；
 - 事实层调度总线 `FactDispatchBus`、`RuntimeFactDispatchBus`、拓扑总线 `TopologyDispatchBus`、内部对象 `FactLayer`、规范化和校验、独立 CLI 入口已实现；

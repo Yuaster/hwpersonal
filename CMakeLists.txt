@@ -54,7 +54,6 @@ set(HWPERSONAL_SOURCES
     src/collectors/disk_devices/disk_devices.cpp
     src/collectors/disk_io/runtime_disk_io.cpp
     src/collectors/disk_space/runtime_disk_space.cpp
-    src/collectors/disk_health/runtime_disk_health.cpp
     src/collectors/disk_performance/runtime_disk_benchmark.cpp
     src/collectors/memory_topology/memory_topology.cpp
     src/collectors/memory_devices/memory_devices.cpp
@@ -89,7 +88,6 @@ set(HWPERSONAL_SOURCES
     src/traits/disk_devices/disk_devices.cpp
     src/traits/disk_io/runtime_disk_io.cpp
     src/traits/disk_space/runtime_disk_space.cpp
-    src/traits/disk_health/runtime_disk_health.cpp
     src/traits/disk_performance/runtime_disk_performance.cpp
     src/traits/memory_topology/memory_topology.cpp
     src/traits/memory_devices/memory_devices.cpp

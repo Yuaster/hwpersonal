@@ -34,7 +34,6 @@ void append_cpu_capability_runtime(const FactLayer& facts, JsonValue& out);
 void append_cpu_performance_runtime(const FactLayer& facts, JsonValue& out);
 void append_disk_io_runtime(const FactLayer& facts, JsonValue& out);
 void append_disk_space_runtime(const FactLayer& facts, JsonValue& out);
-void append_disk_health_runtime(const FactLayer& facts, JsonValue& out);
 void append_disk_performance_runtime(const FactLayer& facts, JsonValue& out);
 void append_memory_capacity_runtime(const FactLayer& facts, JsonValue& out);
 void append_memory_pressure_runtime(const FactLayer& facts, JsonValue& out);

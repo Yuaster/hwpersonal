@@ -1,0 +1,8 @@
+{
+  "view": "facts",
+  "parts": {
+    "cpu_arch": {
+      "isa_architecture": true
+    }
+  }
+}

@@ -22,7 +22,6 @@ const std::vector<RuntimeTraitsFeatureEntry>& registered_runtime_traits_features
       {"numa_runtime", traits::append_numa_runtime},
       {"disk_io_runtime", traits::append_disk_io_runtime},
       {"disk_space_runtime", traits::append_disk_space_runtime},
-      {"disk_health_runtime", traits::append_disk_health_runtime},
       {"disk_performance_runtime", traits::append_disk_performance_runtime},
       {"memory_capacity_runtime", traits::append_memory_capacity_runtime},
       {"memory_pressure_runtime", traits::append_memory_pressure_runtime},

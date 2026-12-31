@@ -52,7 +52,6 @@ const std::vector<RuntimeCollectorPtr>& registered_runtime_collectors() {
       std::make_shared<NumaRuntimeCollector>(),
       std::make_shared<DiskIoRuntimeCollector>(),
       std::make_shared<DiskSpaceRuntimeCollector>(),
-      std::make_shared<DiskHealthRuntimeCollector>(),
       std::make_shared<DiskPerformanceRuntimeCollector>(),
       std::make_shared<MemoryCapacityRuntimeCollector>(),
       std::make_shared<MemoryPressureRuntimeCollector>(),

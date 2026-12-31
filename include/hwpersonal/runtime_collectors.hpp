@@ -117,13 +117,6 @@ class DiskSpaceRuntimeCollector final : public RuntimeCollectorBase {
                const RuntimeCollectionContext& context) const override;
 };
 
-class DiskHealthRuntimeCollector final : public RuntimeCollectorBase {
- public:
-  DiskHealthRuntimeCollector();
-  FactList run(const CollectionConfig& config,
-               const RuntimeCollectionContext& context) const override;
-};
-
 class DiskPerformanceRuntimeCollector final : public RuntimeCollectorBase {
  public:
   DiskPerformanceRuntimeCollector();

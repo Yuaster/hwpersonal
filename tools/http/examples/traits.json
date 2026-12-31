@@ -1,0 +1,4 @@
+{
+  "view": "traits",
+  "parts": ["cpu_arch", "cpu_capability", "memory_devices"]
+}

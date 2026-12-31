@@ -76,7 +76,7 @@ int main() {
       "cpu_virtualization_runtime", "cpu_utilization_runtime",
       "cpu_capability_runtime", "cpu_performance_runtime",
       "numa_runtime", "disk_io_runtime", "disk_space_runtime",
-      "disk_health_runtime", "memory_capacity_runtime", "memory_pressure_runtime",
+      "memory_capacity_runtime", "memory_pressure_runtime",
       "memory_vm_runtime", "memory_performance_runtime",
   };
   for (const char* key : required_runtime) {

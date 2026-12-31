@@ -1,0 +1,7 @@
+{
+  "view": "complete-traits",
+  "parts": ["cpu_arch", "memory_devices", "memory_capacity_runtime"],
+  "options": {
+    "sample_window_ms": 100
+  }
+}

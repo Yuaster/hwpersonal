@@ -194,10 +194,9 @@
 | `prometheus/node_exporter` `collector/diskstats_linux.go`（Apache-2.0） | `src/platform/linux/storage.cpp` `read_diskstats()`、`src/collectors/disk_io/runtime_disk_io.cpp` | 解析 `/proc/diskstats` 的读写完成/合并次数、扇区数、耗时、inflight、io_time、weighted_io_time、discard/flush 字段；保留“扇区按 512 B”“时间字段按 ms”换算规则及 loop/ram 等设备过滤，派生 IOPS、bytes/s、busy 比例和近似平均延迟 |
 | `prometheus/node_exporter` `collector/filesystem_linux.go`（Apache-2.0） | `src/platform/linux/storage.cpp` `read_mount_info()`、`src/collectors/disk_space/runtime_disk_space.cpp` | 解析 `/proc/self/mountinfo`（含 octal 转义）、过滤 pseudo/virtual 文件系统、通过 `statvfs` 输出容量/free/avail/inode/只读状态 |
 | `prometheus/node_exporter` `collector/diskstats_linux.go` 的 udev/sysfs 设备属性读取思路（Apache-2.0） | `src/platform/linux/storage.cpp` `read_block_devices()`、`src/collectors/disk_devices/disk_devices.cpp` | 读取 `/sys/block`、`/sys/class/block`、`/sys/block/*/queue/*`、`/sys/bus/pci/devices`，读取 model/vendor/serial/wwid/firmware、容量/块大小/队列/写缓存/discard/PCIe/NUMA/分区/backing device 关系 |
-| `prometheus-community/smartctl_exporter`（Apache-2.0）的 smartctl JSON 字段映射思路；`smartmontools` 的 `smartctl --json` 输出 | `src/collectors/disk_health/runtime_disk_health.cpp` | 通过可选外部命令 `smartctl --json -a /dev/<dev>` 读取 ATA/SAS/NVMe 健康信息，提取 `smart_status`、温度、上电时间、NVMe smart log、ATA SMART 关键属性；不复制 smartmontools/smartctl_exporter 源码，`smartctl` 不存在或无权限时输出 `available: false` |
 | `axboe/fio` 的 workload 设计思路（GPL-2.0） | `src/collectors/disk_performance/runtime_disk_benchmark.cpp` | 仅参考顺序/随机读写的固定时长、直接 IO 与临时文件测试模式；项目自身 C++ 实现，不引入 fio 依赖、不复制其源码；默认在 `config/metrics.json` 关闭 |
 
-磁盘 collector 的许可证/来源记录与 node_exporter 原有记录共享 `docs/licenses/node-exporter-LICENSE`；运行时外部工具 `smartctl` 由系统安装（`smartmontools`，GPL-2.0），项目不链接或内嵌其源码。
+磁盘 collector 的许可证/来源记录与 node_exporter 原有记录共享 `docs/licenses/node-exporter-LICENSE`。
 
 ### 2.14 内存 collector 移植与来源
 
