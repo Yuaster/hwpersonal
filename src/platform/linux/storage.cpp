@@ -13,7 +13,7 @@
  * wrap Linux sysfs/procfs/cgroup v2 interfaces.
  */
 
-#include "hwpersonal/platform/linux/storage.hpp"
+#include "platform/linux/storage.hpp"
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -26,11 +26,12 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <set>
 #include <sstream>
 #include <utility>
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
 namespace {
@@ -49,7 +50,10 @@ bool skip_block_device(const std::string& name) {
 
 std::optional<long long> read_size_sectors(const std::string& base) {
   const auto sectors = read_integer_file(base + "/size");
-  if (!sectors || *sectors < 0) return std::nullopt;
+  if (!sectors || *sectors < 0 ||
+      *sectors > std::numeric_limits<long long>::max() / 512LL) {
+    return std::nullopt;
+  }
   return *sectors * 512LL;
 }
 
@@ -171,9 +175,9 @@ void fill_queue(const std::string& base, BlockDeviceInfo& info) {
   if (const auto value = read_queue_integer(base, "io_poll")) {
     info.io_poll = (*value != 0);
   }
-  if (const auto value = read_queue_integer(base, "zoned")) {
-    info.zoned = (*value != 0);
-  }
+  // queue/zoned is a string ABI ("none", "host-aware", "host-managed",
+  // "drive-managed"), not an integer boolean.
+  info.zoned = read_nonempty(base + "/queue/zoned");
   info.chunk_sectors = read_queue_integer(base, "chunk_sectors");
 }
 
@@ -254,7 +258,6 @@ std::string unescape_mount_field(const std::string& input) {
 
 std::vector<BlockDeviceInfo> read_block_devices() {
   std::vector<BlockDeviceInfo> devices;
-  std::set<std::string> top_level_names;
 
   for (const auto& entry : list_directory("/sys/block")) {
     if (entry.empty() || skip_block_device(entry)) continue;
@@ -297,7 +300,6 @@ std::vector<BlockDeviceInfo> read_block_devices() {
     if (!nvme.transport.empty()) info.transport = nvme.transport;
     fill_pci_and_numa(info, canonical_text, info);
 
-    top_level_names.insert(entry);
     devices.push_back(std::move(info));
   }
 
@@ -345,6 +347,17 @@ std::vector<BlockDeviceInfo> read_block_devices() {
     part.rotational = parent.rotational;
     part.logical_block_size = parent.logical_block_size;
     part.physical_block_size = parent.physical_block_size;
+    part.minimum_io_size = parent.minimum_io_size;
+    part.optimal_io_size = parent.optimal_io_size;
+    part.discard_max_bytes = parent.discard_max_bytes;
+    part.discard_granularity = parent.discard_granularity;
+    part.read_ahead_kb = parent.read_ahead_kb;
+    part.nr_requests = parent.nr_requests;
+    part.scheduler = parent.scheduler;
+    part.write_cache = parent.write_cache;
+    part.io_poll = parent.io_poll;
+    part.zoned = parent.zoned;
+    part.chunk_sectors = parent.chunk_sectors;
     part.pci_address = parent.pci_address;
     part.numa_node = parent.numa_node;
     part.pcie_link_speed = parent.pcie_link_speed;
@@ -556,10 +569,23 @@ std::optional<FilesystemSpaceInfo> read_filesystem_space(
   info.available_inodes =
       info.total_inodes > 0 ? std::max(0LL, static_cast<long long>(st.f_favail)) : 0;
   const auto has_ro_option = [](const std::string& opts) {
-    return opts == "ro" || opts.rfind("ro,", 0) == 0 ||
-           opts.find(",ro") != std::string::npos;
+    size_t start = 0;
+    while (start <= opts.size()) {
+      const auto end = opts.find(',', start);
+      const auto token = opts.substr(start, end == std::string::npos
+                                                ? std::string::npos
+                                                : end - start);
+      if (token == "ro") return true;
+      if (end == std::string::npos) break;
+      start = end + 1;
+    }
+    return false;
   };
-  info.read_only = has_ro_option(options) || has_ro_option(super_options);
+  bool read_only = has_ro_option(options) || has_ro_option(super_options);
+#ifdef ST_RDONLY
+  read_only = read_only || ((st.f_flag & ST_RDONLY) != 0);
+#endif
+  info.read_only = read_only;
   return info;
 }
 

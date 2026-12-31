@@ -14,13 +14,13 @@
  * See docs/licenses/hwloc-COPYING.
  */
 
-#include "hwpersonal/platform/x86/cpuid_cache.hpp"
+#include "platform/x86/cpuid_cache.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <string>
 
-#include "hwpersonal/platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {

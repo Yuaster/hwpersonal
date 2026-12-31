@@ -14,10 +14,14 @@ void append_disk_devices(const FactLayer& facts, JsonValue& out) {
   int device_count = 0;
   int disk_count = 0;
   int partition_count = 0;
+  int dm_count = 0;
+  int md_count = 0;
   int rotational_disk_count = 0;
   int non_rotational_disk_count = 0;
   int nvme_disk_count = 0;
   long long total_capacity_bytes = 0;
+  long long dm_capacity_bytes = 0;
+  long long md_capacity_bytes = 0;
   long long min_capacity = std::numeric_limits<long long>::max();
   long long max_capacity = 0;
   std::map<std::string, int> transport_counts;
@@ -34,6 +38,23 @@ void append_disk_devices(const FactLayer& facts, JsonValue& out) {
       ++partition_count;
       continue;
     }
+    if (device_type == "dm" || device_type == "md") {
+      if (device_type == "dm") {
+        ++dm_count;
+      } else {
+        ++md_count;
+      }
+      if (const auto capacity_it = row.find("capacity_bytes");
+          capacity_it != row.end() && capacity_it->is_number_integer()) {
+        if (device_type == "dm") {
+          dm_capacity_bytes += capacity_it->get<long long>();
+        } else {
+          md_capacity_bytes += capacity_it->get<long long>();
+        }
+      }
+      continue;
+    }
+    if (device_type != "disk") continue;
     ++disk_count;
     const auto capacity_it = row.find("capacity_bytes");
     if (capacity_it != row.end() && capacity_it->is_number_integer()) {
@@ -51,10 +72,16 @@ void append_disk_devices(const FactLayer& facts, JsonValue& out) {
       }
     }
     const auto transport_it = row.find("transport");
+    const auto controller_it = row.find("controller");
+    const bool has_nvme_controller =
+        controller_it != row.end() && controller_it->is_string() &&
+        controller_it->get<std::string>().rfind("nvme", 0) == 0;
     if (transport_it != row.end() && transport_it->is_string()) {
       const std::string transport = transport_it->get<std::string>();
       ++transport_counts[transport];
-      if (transport == "nvme") ++nvme_disk_count;
+      if (transport == "nvme" || has_nvme_controller) ++nvme_disk_count;
+    } else if (has_nvme_controller) {
+      ++nvme_disk_count;
     }
     const auto numa_it = row.find("numa_node");
     if (numa_it != row.end() && numa_it->is_number_integer()) {
@@ -66,7 +93,11 @@ void append_disk_devices(const FactLayer& facts, JsonValue& out) {
   summary["device_count"] = device_count;
   summary["disk_count"] = disk_count;
   summary["partition_count"] = partition_count;
+  summary["dm_count"] = dm_count;
+  summary["md_count"] = md_count;
   summary["total_capacity_bytes"] = total_capacity_bytes;
+  summary["dm_capacity_bytes"] = dm_capacity_bytes;
+  summary["md_capacity_bytes"] = md_capacity_bytes;
   summary["rotational_disk_count"] = rotational_disk_count;
   summary["non_rotational_disk_count"] = non_rotational_disk_count;
   summary["nvme_disk_count"] = nvme_disk_count;

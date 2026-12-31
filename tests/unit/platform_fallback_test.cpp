@@ -1,8 +1,8 @@
 #include <vector>
 
 #include "hwpersonal/platform/api.hpp"
-#include "hwpersonal/platform/x86/cpuid_cache.hpp"
-#include "hwpersonal/platform/x86/cpuid_topology.hpp"
+#include "platform/x86/cpuid_cache.hpp"
+#include "platform/x86/cpuid_topology.hpp"
 
 int main() {
   const auto caches = hwpersonal::platform::x86::read_cpuid_caches();

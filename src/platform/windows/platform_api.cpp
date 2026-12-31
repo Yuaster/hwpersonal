@@ -27,7 +27,7 @@
 #include <tuple>
 #include <vector>
 
-#include "hwpersonal/platform/x86/cpuid_topology.hpp"
+#include "platform/x86/cpuid_topology.hpp"
 
 namespace hwpersonal::platform {
 namespace {

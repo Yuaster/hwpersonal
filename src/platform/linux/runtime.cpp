@@ -22,8 +22,8 @@
  * platform/linux/sysfs.hpp.
  */
 
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/storage.hpp"
+#include "platform/linux/runtime.hpp"
+#include "platform/linux/storage.hpp"
 
 #include <sched.h>
 #include <sys/resource.h>
@@ -39,7 +39,7 @@
 #include <thread>
 #include <vector>
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/sysfs.hpp"
 #include "runtime_internal.hpp"
 
 namespace hwpersonal::platform::linux {

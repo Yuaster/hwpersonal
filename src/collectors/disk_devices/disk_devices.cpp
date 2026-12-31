@@ -62,7 +62,7 @@ JsonValue device_to_json(const platform::BlockDeviceInfo& device) {
   row["scheduler"] = optional_string(device.scheduler);
   row["write_cache"] = optional_string(device.write_cache);
   row["io_poll"] = optional_bool(device.io_poll);
-  row["zoned"] = optional_bool(device.zoned);
+  row["zoned"] = optional_string(device.zoned);
   row["chunk_sectors"] = optional_number(device.chunk_sectors);
   row["pci_address"] =
       device.pci_address.empty() ? JsonValue(nullptr) : JsonValue(device.pci_address);

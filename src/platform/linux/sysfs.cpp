@@ -21,10 +21,10 @@
  *   BSD-2-Clause (see docs/licenses/cpuinfo-LICENSE)
  */
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/sysfs.hpp"
 
-#include "hwpersonal/platform/x86/cpuid_cache.hpp"
-#include "hwpersonal/platform/x86/cpuid_topology.hpp"
+#include "platform/x86/cpuid_cache.hpp"
+#include "platform/x86/cpuid_topology.hpp"
 
 #include <unistd.h>
 

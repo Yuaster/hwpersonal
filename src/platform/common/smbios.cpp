@@ -85,8 +85,8 @@ std::optional<std::vector<DimmInfo>> parse_smbios_memory_devices(
       const uint16_t size_raw = le16(data, offset + 0x0C);
       if (data_width != 0xFFFF) dimm.data_width_bits = data_width;
       if (length > 0x12) {
-        dimm.device_type_id = data[offset + 0x12];
-        dimm.device_type_name = memory_type_name(dimm.device_type_id);
+        const int device_type_id = data[offset + 0x12];
+        dimm.device_type_name = memory_type_name(device_type_id);
       }
       if (length >= 0x17) {
         const uint16_t speed = le16(data, offset + 0x15);
@@ -112,7 +112,6 @@ std::optional<std::vector<DimmInfo>> parse_smbios_memory_devices(
           dimm.configured_speed_mtps = configured_speed;
         }
       }
-      if (length >= 0x29) dimm.memory_technology = data[offset + 0x28];
       if (length >= 0x44) {
         const uint64_t non_volatile = le64(data, offset + 0x34);
         const uint64_t volatile_size = le64(data, offset + 0x3C);

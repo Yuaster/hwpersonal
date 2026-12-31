@@ -21,7 +21,7 @@
  * Copyright 2017 Google LLC (Apache-2.0; see docs/licenses/).
  */
 
-#include "hwpersonal/platform/arm64/hwcap.hpp"
+#include "platform/arm64/hwcap.hpp"
 
 #if defined(__aarch64__)
 #include <algorithm>

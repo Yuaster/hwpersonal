@@ -210,7 +210,6 @@ FactList MemoryTopologyCollector::run(const CollectionConfig& config) const {
       for (const auto& item : attrs) {
         JsonValue row = JsonValue::object();
         row["node"] = item.node;
-        if (item.access_class >= 0) row["access_class"] = item.access_class;
         row["initiators"] = int_list_json(item.initiators);
         row["read_bandwidth_mib_per_second"] =
             optional_number(item.read_bandwidth_mib_per_second);
@@ -240,8 +239,6 @@ FactList MemoryTopologyCollector::run(const CollectionConfig& config) const {
           JsonValue row = JsonValue::object();
           if (level.size_bytes) row["size_bytes"] = *level.size_bytes;
           if (level.line_size_bytes) row["line_size_bytes"] = *level.line_size_bytes;
-          if (level.indexing) row["indexing"] = *level.indexing;
-          if (level.write_policy) row["write_policy"] = *level.write_policy;
           node_row[level.index] = std::move(row);
         }
         table["node" + std::to_string(node)] = std::move(node_row);

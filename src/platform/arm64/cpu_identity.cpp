@@ -14,7 +14,7 @@
  * See docs/licenses/cpuinfo-LICENSE.
  */
 
-#include "hwpersonal/platform/arm64/cpu_identity.hpp"
+#include "platform/arm64/cpu_identity.hpp"
 
 #if defined(__aarch64__)
 #include <cstdlib>

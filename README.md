@@ -165,7 +165,7 @@ FactDispatchBus::dispatch(selected_collectors)
 - `cpu_capability`：数据类型/点积支持矩阵、gather/scatter/permute/lookup/reduction/strided-load 能力矩阵，以及理论峰值算力（`theoretical_peak`）；
 - `cache_l1`/`cache_l2`/`cache_l3`/`cache_other`：容量、实例数、ways、sets、id/inclusive、缓存行；
 - `isa_x86`/`isa_arm`：启用的扩展列表与 SVE/SME VL；
-- `disk_devices`：设备/整盘/分区数量、总容量、传输类型分布、机械盘/非机械盘/NVMe 数量与 NUMA 节点数量；
+- `disk_devices`：设备/物理盘/分区/dm/md 数量、物理盘总容量、dm/md 逻辑设备容量、物理盘传输类型分布、机械盘/非机械盘/NVMe 数量与 NUMA 节点数量；`disk_count`、`total_capacity_bytes`、机械盘/NVMe/传输/NUMA 统计只基于 `device_type == "disk"` 的物理盘，避免 LVM/RAID/device-mapper 重复计数；
 - `memory_topology`：HMAT/numa 访问属性节点数、memory-side cache 节点数、memory tier 数量与容量/带宽/延迟/缓存汇总、CXL 设备数量与条目；
 - `memory_devices`：SMBIOS DIMM 数量/容量/类型/配置速率、通道数、每插槽通道数、整机/每插槽理论峰值带宽、单 tier 时按容量加权的每 NUMA 节点理论峰值估算。
 
@@ -276,10 +276,13 @@ collector、traits、app、topology、utils 不再直接依赖 `platform/linux`�
 
 - `src/platform/linux/platform_api.cpp`：Linux 后端实现公共平台接口
 - `src/platform/linux/isa.cpp`：Linux 下 ISA/微架构/运行时能力的架构无关适配
-- `src/platform/linux/*`：Linux 系统读取实现
-- `src/platform/x86/*`、`src/platform/arm64/*`：具体 ISA 探测实现，由 ISA 中性接口封装
+- `src/platform/linux/*.cpp`、`*.hpp`：Linux 系统读取实现及后端内部头文件
+- `src/platform/x86/*.cpp`、`*.hpp`：具体 x86 ISA 探测实现及后端内部头文件
+- `src/platform/arm64/*.cpp`、`*.hpp`：具体 AArch64 ISA 探测实现及后端内部头文件
+- `src/platform/common/*`：Linux/Windows 共用的 SMBIOS 解析与 `RuntimeSampleCache`
+- `src/platform/windows/*`：Windows 平台后端实现
 
-新增平台或 ISA 时，上层 collector/traits 不需要修改；只需新增对应 `src/platform/<platform>` 或 `src/platform/<arch>` 实现，并实现 `include/hwpersonal/platform/api.hpp` 中声明的公共接口。
+`include/hwpersonal/platform/` 只保留平台无关公共接口；后端内部头文件与实现放在各自 `src/platform/<platform>` 或 `src/platform/<arch>` 目录中，通过 `hwpersonal_core` 的私有 include 路径访问。新增平台或 ISA 时，上层 collector/traits 不需要修改；只需新增对应 `src/platform/<platform>` 或 `src/platform/<arch>` 实现，并实现 `include/hwpersonal/platform/api.hpp` 中声明的公共接口。
 
 ### 2.6 CPU 动态事实层（RuntimeFactDispatchBus）
 
@@ -439,9 +442,7 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │       ├── api.hpp                # 平台无关公共接口总入口
 │       ├── cpu.hpp / numa.hpp / system.hpp
 │       ├── runtime.hpp / storage.hpp / memory.hpp / pmu.hpp
-│       ├── isa.hpp                # ISA/微架构/运行时能力公共接口
-│       ├── linux/                 # Linux 后端内部头文件
-│       └── x86/、arm64/            # 架构探测后端头文件
+│       └── isa.hpp                # ISA/微架构/运行时能力公共接口
 ├── schema/
 │   ├── facts.schema.json          # 静态 facts JSON Schema
 │   ├── metrics.schema.json        # CPU 动态 facts（request/timed）JSON Schema
@@ -474,12 +475,18 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   │   ├── linux/storage.cpp      # 磁盘/文件系统/cgroup IO/SMART 读取
 │   │   ├── linux/memory.cpp       # 内存/NUMA/SMBIOS/HMAT/THP/CXL 等读取
 │   │   ├── linux/pmu.cpp          # perf_event_open PMU 读取
+│   │   ├── linux/*.hpp            # Linux 后端内部头文件
+│   │   ├── common/smbios.cpp      # Linux/Windows 共用 SMBIOS Type 17/37 解析
+│   │   ├── common/runtime_sample_cache.cpp # Linux/Windows 共用运行时采样缓存
 │   │   ├── x86/cpuid.cpp          # 复用/适配 cpu_features 的 CPUID/XGETBV flags
 │   │   ├── x86/cpuid_cache.cpp    # 复用/适配 hwloc 的 x86 CPUID 缓存 fallback
 │   │   ├── x86/cpuid_topology.cpp # 复用/适配 hwloc 的 x86 CPUID 拓扑 fallback
 │   │   ├── x86/cpu_identity.cpp   # 复用/适配 cpu_features 的 x86 微架构识别
+│   │   ├── x86/*.hpp              # x86 后端内部头文件（含 MSVC/GCC 兼容 CPUID 层）
 │   │   ├── arm64/hwcap.cpp        # 复用/适配 cpuinfo 的 AArch64 HWCAP/SVE/MIDR 逻辑
-│   │   └── arm64/cpu_identity.cpp # 复用/适配 cpuinfo 的 ARM MIDR/uarch 逻辑
+│   │   ├── arm64/cpu_identity.cpp # 复用/适配 cpuinfo 的 ARM MIDR/uarch 逻辑
+│   │   ├── arm64/*.hpp            # arm64 后端内部头文件
+│   │   └── windows/*              # Windows 平台后端实现
 │   ├── core/
 │   │   ├── fact/fact.cpp          # Fact/FactLayer 构造与状态转换
 │   │   ├── persistence/           # 事实层 JSON 文件读写

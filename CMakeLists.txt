@@ -140,6 +140,9 @@ add_library(hwpersonal_core STATIC ${HWPERSONAL_SOURCES})
 target_include_directories(hwpersonal_core PUBLIC
     ${CMAKE_CURRENT_SOURCE_DIR}/include
 )
+target_include_directories(hwpersonal_core PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
 target_compile_definitions(hwpersonal_core PUBLIC
     HWPERSONAL_VERSION="${PROJECT_VERSION}"
 )
@@ -192,6 +195,9 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
         tests/unit/platform_fallback_test.cpp
     )
     target_link_libraries(hwpersonal_platform_fallback_test PRIVATE hwpersonal_core)
+    target_include_directories(hwpersonal_platform_fallback_test PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/src
+    )
     add_test(NAME platform_fallback COMMAND hwpersonal_platform_fallback_test)
 endif()
 

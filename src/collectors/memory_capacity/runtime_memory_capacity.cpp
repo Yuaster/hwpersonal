@@ -97,7 +97,6 @@ FactList MemoryCapacityRuntimeCollector::run(
   if (config.enabled(collector, "cgroup_memory")) {
     if (const auto info = platform::read_cgroup_memory()) {
       JsonValue row = JsonValue::object();
-      if (info->max_raw) row["max_raw"] = *info->max_raw;
       if (info->max_unlimited) row["max_unlimited"] = true;
       row["max_bytes"] = info->max_bytes ? JsonValue(*info->max_bytes) : JsonValue(nullptr);
       if (info->high_bytes) row["high_bytes"] = *info->high_bytes;
@@ -105,7 +104,6 @@ FactList MemoryCapacityRuntimeCollector::run(
       if (info->min_bytes) row["min_bytes"] = *info->min_bytes;
       if (info->current_bytes) row["current_bytes"] = *info->current_bytes;
       if (info->swap_high_bytes) row["swap_high_bytes"] = *info->swap_high_bytes;
-      if (info->swap_max_raw) row["swap_max_raw"] = *info->swap_max_raw;
       if (info->swap_max_unlimited) row["swap_max_unlimited"] = true;
       row["swap_max_bytes"] =
           info->swap_max_bytes ? JsonValue(*info->swap_max_bytes) : JsonValue(nullptr);
@@ -185,7 +183,6 @@ FactList MemoryCapacityRuntimeCollector::run(
   if (config.enabled(collector, "oom_policy")) {
     if (const auto policy = platform::read_memory_oom_policy()) {
       JsonValue row = JsonValue::object();
-      if (policy->cgroup_oom_group_raw) row["cgroup_oom_group_raw"] = *policy->cgroup_oom_group_raw;
       if (policy->cgroup_oom_group) row["cgroup_oom_group"] = *policy->cgroup_oom_group;
       if (policy->overcommit_memory) row["overcommit_memory"] = *policy->overcommit_memory;
       if (policy->panic_on_oom) row["panic_on_oom"] = *policy->panic_on_oom;

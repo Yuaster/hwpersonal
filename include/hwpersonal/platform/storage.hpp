@@ -35,7 +35,7 @@ struct BlockDeviceInfo {
   std::optional<std::string> scheduler;
   std::optional<std::string> write_cache;
   std::optional<bool> io_poll;
-  std::optional<bool> zoned;
+  std::optional<std::string> zoned;
   std::optional<long long> chunk_sectors;
   std::string pci_address;
   std::optional<int> numa_node;

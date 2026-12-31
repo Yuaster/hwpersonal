@@ -15,7 +15,7 @@
  * See docs/licenses/hwloc-COPYING.
  */
 
-#include "hwpersonal/platform/x86/cpuid_topology.hpp"
+#include "platform/x86/cpuid_topology.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -23,7 +23,7 @@
 #include <string>
 #include <vector>
 
-#include "hwpersonal/platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {

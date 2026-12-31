@@ -5,7 +5,7 @@
  * copying them.
  */
 
-#include "hwpersonal/platform/linux/pmu.hpp"
+#include "platform/linux/pmu.hpp"
 
 #include <cerrno>
 #include <cstring>

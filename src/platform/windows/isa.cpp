@@ -12,9 +12,9 @@
 #include <vector>
 
 #include "hwpersonal/platform/api.hpp"
-#include "hwpersonal/platform/x86/cpu_identity.hpp"
-#include "hwpersonal/platform/x86/cpuid.hpp"
-#include "hwpersonal/platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpu_identity.hpp"
+#include "platform/x86/cpuid.hpp"
+#include "platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform {
 namespace {

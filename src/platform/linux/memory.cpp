@@ -12,7 +12,7 @@
  * written in-project (field names also aligned with MIT-licensed smbios-lib).
  */
 
-#include "hwpersonal/platform/linux/memory.hpp"
+#include "platform/linux/memory.hpp"
 
 #include <unistd.h>
 
@@ -30,9 +30,9 @@
 #include <sstream>
 #include <utility>
 
-#include "hwpersonal/platform/linux/numa.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/numa.hpp"
+#include "platform/linux/runtime.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
 namespace {
@@ -116,7 +116,6 @@ MemoryAccessAttributes read_node_access_attributes(int node) {
     const std::string dir = base + "/access" + std::to_string(access_class) +
                             "/initiators";
     if (!path_exists(dir)) continue;
-    attrs.access_class = access_class;
     attrs.initiators = parse_initiator_nodes(dir);
     attrs.read_bandwidth_mib_per_second = read_optional_integer(dir + "/read_bandwidth");
     attrs.read_latency_ns = read_optional_integer(dir + "/read_latency");
@@ -167,7 +166,6 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
   if (!dir) return std::nullopt;
   CgroupMemoryInfo info;
   if (const auto text = read_text_file(*dir + "/memory.max")) {
-    info.max_raw = *text;
     if (!text->empty() && *text == "max") {
       info.max_unlimited = true;
     } else if (const auto value = parse_ll(trim(*text))) {
@@ -180,7 +178,6 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
   info.current_bytes = read_cgroup_value("memory.current");
   info.swap_high_bytes = read_cgroup_value("memory.swap.high");
   if (const auto text = read_text_file(*dir + "/memory.swap.max")) {
-    info.swap_max_raw = *text;
     if (!text->empty() && *text == "max") {
       info.swap_max_unlimited = true;
     } else if (const auto value = parse_ll(trim(*text))) {
@@ -188,8 +185,8 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
     }
   }
   info.swap_current_bytes = read_cgroup_value("memory.swap.current");
-  if (!info.max_raw && !info.high_bytes && !info.current_bytes &&
-      !info.swap_max_bytes) {
+  if (!info.max_bytes && !info.max_unlimited && !info.high_bytes &&
+      !info.current_bytes && !info.swap_max_bytes && !info.swap_max_unlimited) {
     return std::nullopt;
   }
   return info;
@@ -281,8 +278,6 @@ std::map<int, std::vector<MemorySideCacheLevel>> read_memory_side_caches() {
       const std::string level_base = base + "/" + entry;
       level.size_bytes = read_optional_integer(level_base + "/size");
       level.line_size_bytes = read_optional_integer(level_base + "/line_size");
-      level.indexing = read_optional_integer(level_base + "/indexing");
-      level.write_policy = read_optional_integer(level_base + "/write_policy");
       levels.push_back(std::move(level));
     }
     if (!levels.empty()) result[node] = std::move(levels);
@@ -405,7 +400,6 @@ std::optional<MemoryOomPolicyInfo> read_memory_oom_policy() {
   MemoryOomPolicyInfo info;
   if (const auto dir = cgroup_v2_dir()) {
     if (const auto text = read_text_file(*dir + "/memory.oom.group")) {
-      info.cgroup_oom_group_raw = *text;
       if (const auto value = parse_ll(trim(*text))) info.cgroup_oom_group = *value;
     }
   }
@@ -413,7 +407,7 @@ std::optional<MemoryOomPolicyInfo> read_memory_oom_policy() {
   info.panic_on_oom = read_optional_integer("/proc/sys/vm/panic_on_oom");
   info.oom_kill_allocating_task =
       read_optional_integer("/proc/sys/vm/oom_kill_allocating_task");
-  if (!info.cgroup_oom_group_raw && !info.overcommit_memory && !info.panic_on_oom &&
+  if (!info.cgroup_oom_group && !info.overcommit_memory && !info.panic_on_oom &&
       !info.oom_kill_allocating_task) {
     return std::nullopt;
   }

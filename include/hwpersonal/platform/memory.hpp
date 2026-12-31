@@ -11,14 +11,12 @@ namespace hwpersonal::platform {
 std::map<std::string, long long> read_proc_meminfo();
 
 struct CgroupMemoryInfo {
-  std::optional<std::string> max_raw;
   std::optional<long long> max_bytes;
   std::optional<long long> high_bytes;
   std::optional<long long> low_bytes;
   std::optional<long long> min_bytes;
   std::optional<long long> current_bytes;
   std::optional<long long> swap_high_bytes;
-  std::optional<std::string> swap_max_raw;
   std::optional<long long> swap_max_bytes;
   std::optional<long long> swap_current_bytes;
   bool max_unlimited = false;
@@ -48,7 +46,6 @@ std::optional<MemoryPressureSample> read_cgroup_memory_pressure();
 
 struct MemoryAccessAttributes {
   int node = -1;
-  int access_class = -1;
   std::vector<int> initiators;
   std::optional<long long> read_bandwidth_mib_per_second;
   std::optional<long long> read_latency_ns;
@@ -60,8 +57,6 @@ struct MemorySideCacheLevel {
   std::string index;
   std::optional<long long> size_bytes;
   std::optional<long long> line_size_bytes;
-  std::optional<long long> indexing;
-  std::optional<long long> write_policy;
 };
 
 struct ThpInfo {
@@ -91,7 +86,6 @@ struct MemoryOomPolicyInfo {
   std::optional<long long> overcommit_memory;
   std::optional<long long> panic_on_oom;
   std::optional<long long> oom_kill_allocating_task;
-  std::optional<std::string> cgroup_oom_group_raw;
 };
 
 struct CxlMemoryEntry {
@@ -108,12 +102,10 @@ struct CxlMemoryEntry {
 
 struct DimmInfo {
   std::string device_type_name;
-  int device_type_id = -1;
   int data_width_bits = -1;
   std::optional<long long> size_bytes;
   std::optional<int> speed_mtps;
   std::optional<int> configured_speed_mtps;
-  std::optional<int> memory_technology;
   std::optional<long long> non_volatile_size_bytes;
   std::optional<long long> volatile_size_bytes;
 };

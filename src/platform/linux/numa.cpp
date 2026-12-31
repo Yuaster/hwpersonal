@@ -6,7 +6,7 @@
  * into C++ readers that return project fact-layer data and do not link libnuma.
  */
 
-#include "hwpersonal/platform/linux/numa.hpp"
+#include "platform/linux/numa.hpp"
 
 #include <unistd.h>
 
@@ -23,9 +23,9 @@
 #include <sys/syscall.h>
 #endif
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/affinity.hpp"
+#include "platform/linux/runtime.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
 namespace {

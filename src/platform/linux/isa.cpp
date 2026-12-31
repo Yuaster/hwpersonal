@@ -22,11 +22,11 @@
 #include <unistd.h>
 #endif
 
-#include "hwpersonal/platform/arm64/cpu_identity.hpp"
-#include "hwpersonal/platform/arm64/hwcap.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/x86/cpu_identity.hpp"
-#include "hwpersonal/platform/x86/cpuid.hpp"
+#include "platform/arm64/cpu_identity.hpp"
+#include "platform/arm64/hwcap.hpp"
+#include "platform/linux/runtime.hpp"
+#include "platform/x86/cpu_identity.hpp"
+#include "platform/x86/cpuid.hpp"
 
 namespace hwpersonal::platform {
 namespace {

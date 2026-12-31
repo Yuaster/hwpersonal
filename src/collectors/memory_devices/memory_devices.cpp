@@ -53,9 +53,6 @@ FactList MemoryDevicesCollector::run(const CollectionConfig& config) const {
       for (const auto& dimm : *dimms) {
         JsonValue row = JsonValue::object();
         row["size_bytes"] = optional_long(dimm.size_bytes);
-        row["device_type_id"] = dimm.device_type_id >= 0
-                                    ? JsonValue(dimm.device_type_id)
-                                    : JsonValue(nullptr);
         row["device_type_name"] = dimm.device_type_name.empty()
                                       ? JsonValue(nullptr)
                                       : JsonValue(dimm.device_type_name);
@@ -64,7 +61,6 @@ FactList MemoryDevicesCollector::run(const CollectionConfig& config) const {
                                      : JsonValue(nullptr);
         row["speed_mtps"] = optional_number(dimm.speed_mtps);
         row["configured_speed_mtps"] = optional_number(dimm.configured_speed_mtps);
-        row["memory_technology"] = optional_number(dimm.memory_technology);
         row["non_volatile_size_bytes"] = optional_long(dimm.non_volatile_size_bytes);
         row["volatile_size_bytes"] = optional_long(dimm.volatile_size_bytes);
         rows.push_back(std::move(row));

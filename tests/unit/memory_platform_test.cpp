@@ -28,7 +28,6 @@ int main() {
     record[0x12] = 0x22;  // DDR5
     put16(record, 0x15, 4800);
     put16(record, 0x20, 4400);
-    record[0x28] = 3;
     dmi.insert(dmi.end(), record.begin(), record.end());
   }
 
@@ -54,10 +53,9 @@ int main() {
   if (dimm.device_type_name != "DDR5") return 3;
   if (dimm.data_width_bits != 64) return 4;
   if (dimm.speed_mtps != 4800 || dimm.configured_speed_mtps != 4400) return 5;
-  if (dimm.memory_technology != 3) return 6;
 
   const auto channels =
       hwpersonal::platform::parse_smbios_memory_channel_count(dmi);
-  if (!channels || *channels != 1) return 7;
+  if (!channels || *channels != 1) return 6;
   return 0;
 }

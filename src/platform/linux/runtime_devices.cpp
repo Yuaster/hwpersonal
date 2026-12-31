@@ -16,13 +16,13 @@
  * prometheus/procfs (see docs/sources.md).
  */
 
-#include "hwpersonal/platform/linux/runtime.hpp"
+#include "platform/linux/runtime.hpp"
 
 #include <cctype>
 #include <string>
 #include <vector>
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
 

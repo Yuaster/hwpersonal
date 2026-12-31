@@ -21,13 +21,13 @@
  * See docs/licenses/cpu-features-LICENSE.
  */
 
-#include "hwpersonal/platform/x86/cpu_identity.hpp"
+#include "platform/x86/cpu_identity.hpp"
 
 #include <cstdint>
 #include <cstring>
 #include <string>
 
-#include "hwpersonal/platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {

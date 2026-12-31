@@ -12,13 +12,13 @@
 #include <sys/utsname.h>
 #include <unistd.h>
 
-#include "hwpersonal/platform/linux/affinity.hpp"
-#include "hwpersonal/platform/linux/memory.hpp"
-#include "hwpersonal/platform/linux/numa.hpp"
-#include "hwpersonal/platform/linux/pmu.hpp"
-#include "hwpersonal/platform/linux/runtime.hpp"
-#include "hwpersonal/platform/linux/storage.hpp"
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/affinity.hpp"
+#include "platform/linux/memory.hpp"
+#include "platform/linux/numa.hpp"
+#include "platform/linux/pmu.hpp"
+#include "platform/linux/runtime.hpp"
+#include "platform/linux/storage.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform {
 

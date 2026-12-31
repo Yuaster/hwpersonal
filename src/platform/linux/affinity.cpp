@@ -4,7 +4,7 @@
  * in hwloc/topology-linux.c (BSD-3-Clause; see docs/licenses/hwloc-COPYING).
  */
 
-#include "hwpersonal/platform/linux/affinity.hpp"
+#include "platform/linux/affinity.hpp"
 
 #include <sched.h>
 
@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-#include "hwpersonal/platform/linux/sysfs.hpp"
+#include "platform/linux/sysfs.hpp"
 
 namespace hwpersonal::platform::linux {
 
