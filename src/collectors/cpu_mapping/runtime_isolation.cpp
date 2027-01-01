@@ -25,6 +25,7 @@
 
 #include "hwpersonal/utils/json_helpers.hpp"
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 namespace hwpersonal {
 

@@ -5,11 +5,10 @@
 #include <vector>
 
 #include "hwpersonal/fact.hpp"
+#include "hwpersonal/registry.hpp"
 #include "hwpersonal/traits.hpp"
 
 namespace hwpersonal {
-
-const std::vector<TraitsFeatureEntry>& registered_traits_features();
 
 struct TraitsDispatchResult {
   TraitsLayer traits;

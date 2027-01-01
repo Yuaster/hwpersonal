@@ -19,7 +19,7 @@ int main() {
   if (!result.errors.empty() || !result.validation_errors.empty()) {
     return 2;
   }
-  if (result.scheduled_collectors.size() != 14) {
+  if (result.scheduled_collectors.size() != 15) {
     return 3;
   }
   const char* required[] = {
@@ -27,6 +27,7 @@ int main() {
       "cpu_quota_runtime.cpu_max",
       "cpu_isolation_runtime.cpuset_cpus_effective",
       "cpu_utilization_runtime.sample_window_ms",
+      "cpu_frequency_runtime.scaling_governor",
       "cpu_resctrl_runtime.resctrl_llc_occupancy_bytes",
       "cpu_capability_runtime.xcr0_mask",
       "cpu_performance_runtime.sustained_gflops_fp64",

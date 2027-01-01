@@ -22,6 +22,7 @@
 
 #include <string>
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 
 namespace hwpersonal {

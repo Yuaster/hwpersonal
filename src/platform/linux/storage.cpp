@@ -9,21 +9,18 @@
  * Disk and filesystem Linux readers: /proc/diskstats and /proc/self/mountinfo
  * parsing follow prometheus/node_exporter collector/diskstats_linux.go and
  * collector/filesystem_linux.go (Apache-2.0; see docs/licenses/node-exporter-LICENSE
- * and docs/sources.md). Additional block-device, cgroup IO and health helpers
- * wrap Linux sysfs/procfs/cgroup v2 interfaces.
+ * and docs/sources.md). Additional block-device and cgroup IO helpers wrap
+ * Linux sysfs/procfs/cgroup v2 interfaces.
  */
 
 #include "platform/linux/storage.hpp"
 
-#include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
@@ -587,70 +584,6 @@ std::optional<FilesystemSpaceInfo> read_filesystem_space(
 #endif
   info.read_only = read_only;
   return info;
-}
-
-std::optional<std::string> find_executable(const std::string& name) {
-  if (name.empty()) return std::nullopt;
-  if (name.find('/') != std::string::npos) {
-    return access(name.c_str(), X_OK) == 0 ? std::optional<std::string>(name)
-                                           : std::nullopt;
-  }
-  std::string path_env = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin";
-  if (const char* env = std::getenv("PATH")) {
-    if (*env != '\0') path_env = std::string(env) + ":" + path_env;
-  }
-  std::istringstream dirs(path_env);
-  std::string dir;
-  while (std::getline(dirs, dir, ':')) {
-    if (dir.empty()) continue;
-    const std::string candidate = dir + "/" + name;
-    if (access(candidate.c_str(), X_OK) == 0) return candidate;
-  }
-  return std::nullopt;
-}
-
-std::optional<std::string> run_command_capture(const std::vector<std::string>& args) {
-  if (args.empty()) return std::nullopt;
-  int pipe_fd[2];
-  if (pipe(pipe_fd) != 0) return std::nullopt;
-  const pid_t pid = fork();
-  if (pid < 0) {
-    close(pipe_fd[0]);
-    close(pipe_fd[1]);
-    return std::nullopt;
-  }
-  if (pid == 0) {
-    close(pipe_fd[0]);
-    dup2(pipe_fd[1], STDOUT_FILENO);
-    close(pipe_fd[1]);
-    // Bound optional external command probes on a wedged device.
-    alarm(5);
-    const int devnull = open("/dev/null", O_WRONLY);
-    if (devnull >= 0) {
-      dup2(devnull, STDERR_FILENO);
-      close(devnull);
-    }
-    std::vector<char*> argv;
-    argv.reserve(args.size() + 1);
-    for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
-    argv.push_back(nullptr);
-    execvp(argv[0], argv.data());
-    _exit(127);
-  }
-  close(pipe_fd[1]);
-  std::string output;
-  char buffer[4096];
-  ssize_t n = 0;
-  while ((n = read(pipe_fd[0], buffer, sizeof(buffer))) > 0) {
-    output.append(buffer, static_cast<size_t>(n));
-  }
-  close(pipe_fd[0]);
-  int status = 0;
-  if (waitpid(pid, &status, 0) < 0) return std::nullopt;
-  if (!output.empty() || (WIFEXITED(status) && WEXITSTATUS(status) == 0)) {
-    return output;
-  }
-  return std::nullopt;
 }
 
 }  // namespace hwpersonal::platform::linux

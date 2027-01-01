@@ -6,6 +6,7 @@
 
 #include "hwpersonal/config.hpp"
 #include "hwpersonal/fact.hpp"
+#include "hwpersonal/platform/sample_sources.hpp"
 
 namespace hwpersonal::platform {
 class RuntimeSampleCache;
@@ -36,6 +37,9 @@ class RuntimeCollector {
   virtual std::string name() const = 0;
   virtual FactList run(const CollectionConfig& config,
                        const RuntimeCollectionContext& context) const = 0;
+  // Declares which sampled runtime sources this collector may read so the
+  // shared RuntimeSampleCache only samples requested sources.
+  virtual platform::RuntimeSampleMask sample_sources() const { return 0; }
 };
 
 class RuntimeCollectorBase : public RuntimeCollector {
@@ -52,6 +56,7 @@ class CpuVirtualizationRuntimeCollector final : public RuntimeCollectorBase {
   CpuVirtualizationRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
+  platform::RuntimeSampleMask sample_sources() const override;
 };
 
 class CpuQuotaRuntimeCollector final : public RuntimeCollectorBase {
@@ -59,6 +64,7 @@ class CpuQuotaRuntimeCollector final : public RuntimeCollectorBase {
   CpuQuotaRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
+  platform::RuntimeSampleMask sample_sources() const override;
 };
 
 class CpuIsolationRuntimeCollector final : public RuntimeCollectorBase {
@@ -73,11 +79,19 @@ class CpuUtilizationRuntimeCollector final : public RuntimeCollectorBase {
   CpuUtilizationRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
+  platform::RuntimeSampleMask sample_sources() const override;
 };
 
 class CpuResctrlRuntimeCollector final : public RuntimeCollectorBase {
  public:
   CpuResctrlRuntimeCollector();
+  FactList run(const CollectionConfig& config,
+               const RuntimeCollectionContext& context) const override;
+};
+
+class CpuFrequencyRuntimeCollector final : public RuntimeCollectorBase {
+ public:
+  CpuFrequencyRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
 };
@@ -108,6 +122,7 @@ class DiskIoRuntimeCollector final : public RuntimeCollectorBase {
   DiskIoRuntimeCollector();
   FactList run(const CollectionConfig& config,
                const RuntimeCollectionContext& context) const override;
+  platform::RuntimeSampleMask sample_sources() const override;
 };
 
 class DiskSpaceRuntimeCollector final : public RuntimeCollectorBase {
@@ -153,7 +168,5 @@ class MemoryPerformanceRuntimeCollector final : public RuntimeCollectorBase {
 };
 
 using RuntimeCollectorPtr = std::shared_ptr<RuntimeCollector>;
-
-const std::vector<RuntimeCollectorPtr>& registered_runtime_collectors();
 
 }  // namespace hwpersonal

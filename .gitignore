@@ -9,6 +9,12 @@ tmp/
 .cache/
 *.tmp
 
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
 # Editor/IDE files
 .vscode/
 .idea/

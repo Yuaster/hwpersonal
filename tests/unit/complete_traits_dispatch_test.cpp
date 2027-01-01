@@ -74,6 +74,7 @@ int main() {
   }
   const char* required_runtime[] = {
       "cpu_virtualization_runtime", "cpu_utilization_runtime",
+      "cpu_frequency_runtime",
       "cpu_capability_runtime", "cpu_performance_runtime",
       "numa_runtime", "disk_io_runtime", "disk_space_runtime",
       "memory_capacity_runtime", "memory_pressure_runtime",

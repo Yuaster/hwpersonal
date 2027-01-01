@@ -36,6 +36,7 @@ int main() {
       "cpu_quota_runtime",
       "cpu_isolation_runtime",
       "cpu_utilization_runtime",
+      "cpu_frequency_runtime",
       "cpu_capability_runtime",
       "cpu_performance_runtime",
       "numa_runtime",

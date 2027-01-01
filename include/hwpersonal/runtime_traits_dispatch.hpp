@@ -4,14 +4,12 @@
 #include <string>
 #include <vector>
 
+#include "hwpersonal/registry.hpp"
 #include "hwpersonal/traits.hpp"
 
 namespace hwpersonal {
 
 struct RuntimeFactSnapshot;
-using RuntimeTraitsFeatureEntry = TraitsFeatureEntry;
-
-const std::vector<RuntimeTraitsFeatureEntry>& registered_runtime_traits_features();
 
 struct RuntimeTraitsLayer {
   std::string version = "0.1";

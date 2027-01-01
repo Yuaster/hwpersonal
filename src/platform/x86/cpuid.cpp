@@ -28,6 +28,7 @@
 #include <cstring>
 #include <string>
 
+#include "platform/x86/cpuid_leaf.hpp"
 #include "platform/x86/cpuid_portable.hpp"
 
 namespace hwpersonal::platform::x86 {
@@ -84,14 +85,8 @@ inline uint32_t ExtractBitRange(uint32_t reg, uint32_t msb, uint32_t lsb) {
 // Copied from cpu_features src/impl_x86__base_implementation.inl.
 // ---------------------------------------------------------------------------
 
-struct Leaf {
-  uint32_t eax, ebx, ecx, edx;
-};
-
 Leaf GetCpuidLeaf(uint32_t leaf_id, int ecx) {
-  Leaf leaf;
-  detail::cpuid_count(leaf_id, static_cast<std::uint32_t>(ecx), leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
-  return leaf;
+  return cpuid_leaf(leaf_id, static_cast<std::uint32_t>(ecx));
 }
 
 uint32_t GetXCR0Eax(void) {

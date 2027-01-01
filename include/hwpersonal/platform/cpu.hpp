@@ -34,6 +34,30 @@ struct CacheInstance {
   std::string source;
 };
 
+struct TlbEntryInfo {
+  std::optional<int> level;
+  std::string type;
+  std::vector<long long> page_sizes_bytes;
+  std::optional<int> ways;
+  std::optional<long long> sets;
+  std::optional<long long> entries;
+  std::optional<bool> fully_associative;
+  std::optional<int> shared_logical_processors;
+  std::string source;
+};
+
+struct CpuFrequencyRuntimeInfo {
+  std::optional<long long> cpuinfo_current_frequency_khz;
+  std::optional<long long> cpuinfo_average_frequency_khz;
+  std::optional<long long> cpuinfo_min_frequency_khz;
+  std::optional<long long> cpuinfo_max_frequency_khz;
+  std::optional<long long> scaling_current_frequency_khz;
+  std::optional<long long> scaling_min_frequency_khz;
+  std::optional<long long> scaling_max_frequency_khz;
+  std::optional<std::string> scaling_governor;
+  std::vector<std::string> scaling_available_governors;
+};
+
 struct CoreTypeCpuSets {
   std::vector<int> performance;
   std::vector<int> efficiency;
@@ -43,6 +67,8 @@ struct CoreTypeCpuSets {
 std::vector<int> online_cpus();
 std::vector<CpuTopologyEntry> read_cpu_topology();
 std::vector<CacheInstance> read_cache_instances();
+std::vector<TlbEntryInfo> read_tlb_entries();
+std::map<int, CpuFrequencyRuntimeInfo> read_cpu_frequency_runtime();
 CoreTypeCpuSets read_core_type_cpu_sets();
 std::optional<long long> read_cpu_max_frequency_khz(int cpu);
 std::optional<long long> read_cpu_base_frequency_mhz(int cpu);

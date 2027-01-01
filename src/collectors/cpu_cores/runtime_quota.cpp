@@ -24,6 +24,7 @@
 #include <string>
 #include <utility>
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 
 namespace hwpersonal {
@@ -47,6 +48,10 @@ void add_optional_number(FactList& facts,
 
 CpuQuotaRuntimeCollector::CpuQuotaRuntimeCollector()
     : RuntimeCollectorBase("cpu_quota_runtime") {}
+
+platform::RuntimeSampleMask CpuQuotaRuntimeCollector::sample_sources() const {
+  return platform::kSampleCgroupCpuStat;
+}
 
 FactList CpuQuotaRuntimeCollector::run(const CollectionConfig& config,
                                        const RuntimeCollectionContext& context) const {

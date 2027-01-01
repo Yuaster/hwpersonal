@@ -6,6 +6,7 @@
 #include "hwpersonal/collectors.hpp"
 #include "hwpersonal/config.hpp"
 #include "hwpersonal/fact.hpp"
+#include "hwpersonal/registry.hpp"
 
 namespace hwpersonal {
 

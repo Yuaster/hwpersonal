@@ -1,4 +1,10 @@
 {
+  "_comment": [
+    "Benchmark parameters for hwpersonal runtime, runtime-traits, and complete-traits --performance-config.",
+    "core_to_core_latency.max_cpus must be >= 2; multithread.placement accepts core_first or allowed_order.",
+    "disk_benchmark.directory is the directory for temporary test files; allow_write=true creates and removes a temporary file.",
+    "memory_benchmark.working_set_bytes must be >= 4096. See config/README.md. The program ignores top-level _comment fields."
+  ],
   "version": "0.1",
   "core_to_core_latency": {
     "max_cpus": 16

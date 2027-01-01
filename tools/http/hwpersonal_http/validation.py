@@ -12,12 +12,24 @@ def is_int(value: Any) -> bool:
     return isinstance(value, int) and not isinstance(value, bool)
 
 
+def _validate_comment(value: Any, label: str) -> None:
+    if isinstance(value, str):
+        return
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return
+    raise RequestError(
+        400, f"{label}._comment must be a string or an array of strings"
+    )
+
+
 def validate_collection_config(value: Any, label: str) -> Dict[str, Any]:
     if not isinstance(value, dict):
         raise RequestError(400, f"{label} must be a JSON object")
     unknown = sorted(set(value.keys()) - ALLOWED_CONFIG_KEYS)
     if unknown:
         raise RequestError(400, f"{label} has unknown key: {unknown[0]}")
+    if "_comment" in value:
+        _validate_comment(value["_comment"], label)
     if "version" in value and not isinstance(value["version"], str):
         raise RequestError(400, f"{label}.version must be a string")
     if "default_enabled" in value and not isinstance(value["default_enabled"], bool):
@@ -41,6 +53,7 @@ def validate_performance_config(value: Any) -> Dict[str, Any]:
     if not isinstance(value, dict):
         raise RequestError(400, "performance must be a JSON object")
     allowed = {
+        "_comment",
         "version",
         "core_to_core_latency",
         "multithread",
@@ -50,6 +63,8 @@ def validate_performance_config(value: Any) -> Dict[str, Any]:
     unknown = sorted(set(value.keys()) - allowed)
     if unknown:
         raise RequestError(400, f"performance has unknown key: {unknown[0]}")
+    if "_comment" in value:
+        _validate_comment(value["_comment"], "performance")
     if "version" in value and not isinstance(value["version"], str):
         raise RequestError(400, "performance.version must be a string")
     return value

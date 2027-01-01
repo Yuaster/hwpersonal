@@ -15,6 +15,8 @@
 #include "hwpersonal/config.hpp"
 #include "hwpersonal/dispatch.hpp"
 #include "hwpersonal/persistence.hpp"
+#include "hwpersonal/registry.hpp"
+#include "hwpersonal/runtime_collectors.hpp"
 #include "hwpersonal/runtime_dispatch.hpp"
 #include "hwpersonal/runtime_traits_dispatch.hpp"
 #include "hwpersonal/topology_dispatch.hpp"
@@ -73,6 +75,15 @@ void print_errors(const std::vector<std::string>& errors) {
   for (const auto& error : errors) {
     std::cerr << error << "\n";
   }
+}
+
+bool validate_config(const CollectionConfig& config, bool runtime) {
+  std::string error;
+  if (!validate_collection_config(config, runtime, &error)) {
+    std::cerr << "Invalid config: " << error << "\n";
+    return false;
+  }
+  return true;
 }
 
 }  // namespace
@@ -310,6 +321,9 @@ int run_cli(int argc, char** argv) {
         std::cerr << "Failed to load config: " << metrics_config.last_error() << "\n";
         return 1;
       }
+      if (!validate_config(metrics_config, true)) {
+        return 1;
+      }
       PerformanceConfig performance_config;
       if (!performance_config.load(performance_config_path)) {
         std::cerr << "Failed to load performance config: "
@@ -390,6 +404,9 @@ int run_cli(int argc, char** argv) {
         std::cerr << "Failed to load config: " << static_config.last_error() << "\n";
         return 1;
       }
+      if (!validate_config(static_config, false)) {
+        return 1;
+      }
       FactDispatchBus static_bus(std::move(static_config));
       const DispatchResult static_result = static_bus.dispatch();
       if (!static_result.errors.empty()) {
@@ -418,6 +435,9 @@ int run_cli(int argc, char** argv) {
       CollectionConfig metrics_config;
       if (!metrics_config.load(metrics_config_path)) {
         std::cerr << "Failed to load config: " << metrics_config.last_error() << "\n";
+        return 1;
+      }
+      if (!validate_config(metrics_config, true)) {
         return 1;
       }
       PerformanceConfig performance_config;
@@ -519,6 +539,9 @@ int run_cli(int argc, char** argv) {
   CollectionConfig config;
   if (!config.load(config_path)) {
     std::cerr << "Failed to load config: " << config.last_error() << "\n";
+    return 1;
+  }
+  if (!validate_config(config, command == "runtime")) {
     return 1;
   }
 

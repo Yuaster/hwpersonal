@@ -17,4 +17,4 @@ VIEWS = (
 TRAIT_ONLY_PARTS = frozenset({"cpu_capability", "combined_cpu"})
 STATIC_VIEWS = frozenset({"facts", "traits", "complete-traits", "topology"})
 RUNTIME_VIEWS = frozenset({"runtime", "runtime-traits", "complete-traits"})
-ALLOWED_CONFIG_KEYS = frozenset({"version", "default_enabled", "collectors"})
+ALLOWED_CONFIG_KEYS = frozenset({"version", "default_enabled", "collectors", "_comment"})

@@ -1,4 +1,10 @@
 {
+  "_comment": [
+    "Static facts configuration for hwpersonal facts, traits, complete-traits, and topology.",
+    "default_enabled sets the fallback for unlisted collectors or metrics; collectors maps collector names to metric boolean switches.",
+    "To collect only selected parts, set default_enabled to false and keep only the needed collectors and metrics. See config/README.md.",
+    "The program ignores top-level _comment fields. Standard JSON does not support // comments."
+  ],
   "version": "0.1",
   "default_enabled": true,
   "collectors": {
@@ -77,6 +83,9 @@
     },
     "cache_other": {
       "line_bytes": true
+    },
+    "tlb": {
+      "tlb_entries": true
     },
     "isa_x86": {
       "unsupported": true,

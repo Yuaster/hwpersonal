@@ -2,7 +2,7 @@
 
 C++ 实现的 CPU、本地块设备与内存硬件信息采集项目。目标是在 Linux 环境下采集 `x86_64` 与 `AArch64` 的 CPU 静态硬件事实、本地磁盘设备/容量/拓扑事实、内存拓扑/设备/运行时容量压力事实，输出可追溯、可分来源、可合并的 facts/traits 数据，为后续自适应推理引擎的策略选择器提供输入。
 
-当前已完成**静态事实层（facts）**采集、**CPU/磁盘/内存动态事实层**采集、**hwloc 风格拓扑树**投影、独立调度总线和 traits 聚合：17 个静态 collector + 15 个 CPU/NUMA/性能/磁盘/内存动态 collector 按硬件信息部位划分，静态开关由 `config/collectors.json` 控制，动态开关由 `config/metrics.json` 控制，性能微基准参数由 `config/performance.json` 控制，统一入口支持 `facts`、`traits`、`runtime`、`runtime-traits`、`complete-traits` 与 `topology` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`、`prometheus/node_exporter`、`numactl/numactl libnuma`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
+当前已完成**静态事实层（facts）**采集、**CPU/磁盘/内存动态事实层**采集、**hwloc 风格拓扑树**投影、独立调度总线和 traits 聚合：18 个静态 collector + 16 个 CPU/NUMA/性能/磁盘/内存动态 collector 按硬件信息部位划分，静态开关由 `config/collectors.json` 控制，动态开关由 `config/metrics.json` 控制，性能微基准参数由 `config/performance.json` 控制，统一入口支持 `facts`、`traits`、`runtime`、`runtime-traits`、`complete-traits` 与 `topology` 输出。核心采集逻辑复用并适配自 `hwloc`、`pytorch/cpuinfo`、`google/cpu_features`、`prometheus/node_exporter`、`numactl/numactl libnuma`，再按本项目硬件部位重新组织进 `src/platform/` 与 `src/collectors/`；项目不链接这些硬件采集项目。通用 JSON 库 `nlohmann/json` 通过包管理器引入。
 
 ## 1. 目标与范围
 
@@ -10,7 +10,7 @@ C++ 实现的 CPU、本地块设备与内存硬件信息采集项目。目标是
 
 - 语言与构建：C++20，CMake（`CMakePresets.json` 提供 `vcpkg-debug`/`vcpkg-release` presets）。
 - 目标平台：Linux，优先 `x86_64`（当前 WSL Ubuntu 验证），同步提供 `AArch64` 条件实现。
-- 采集对象：CPU、本地块设备与内存拓扑/设备静态硬件指标，以及 CPU 调度、cgroup、NUMA、磁盘 IO/文件系统空间/健康状态、内存容量/压力/虚拟内存/带宽延迟相关运行时动态指标；不包含 GPU。
+- 采集对象：CPU、本地块设备与内存拓扑/设备静态硬件指标，以及 CPU 调度、cgroup、NUMA、磁盘 IO/文件系统空间、内存容量/压力/虚拟内存/带宽延迟相关运行时动态指标；不包含 GPU。
 - 实现方式：collector 直接访问 Linux `sysfs`/`procfs`、系统调用、`uname`，以及架构相关的 `CPUID`/`XGETBV`、`auxv`/`prctl`；不依赖硬件采集项目，仅使用通用 JSON 库 `nlohmann/json`。
 - 输出：每个 fact 保留 `value`、`unit`、`status`、`scope`、`source` 和 `observed_at`，便于后续归一化、合并和 traits 聚合。
 
@@ -40,7 +40,7 @@ C++ 实现的 CPU、本地块设备与内存硬件信息采集项目。目标是
 
 - RISC-V（按当前要求暂不实现）；
 - GPU、TPU 或其他加速器：统一放 `src/collectors/accelerator/`，通过 `static_accelerator.cpp` 和 `dynamic_accelerator.cpp` 区分静态/动态；
-- 运行时动态指标：已实现 CPU 调度/cgroup/PSI/频率/隔离、NUMA policy/节点内存/大页/numastat/numa_maps、磁盘 IO/空间/健康、内存容量/压力/虚拟内存/带宽延迟及 CPU/磁盘/内存性能微基准；
+- 运行时动态指标：已实现 CPU 调度/cgroup/PSI/频率/隔离、NUMA policy/节点内存/大页/numastat/numa_maps、磁盘 IO/空间、内存容量/压力/虚拟内存/带宽延迟及 CPU/磁盘/内存性能微基准；
 - 所有实测类指标：CPU 持续算力、缓存带宽/延迟、core-to-core 延迟、磁盘顺序/随机读写、内存 read/write/copy/triad 带宽与 pointer-chase 延迟、线程扩展和 NUMA local/remote 测量；统一位于对应硬件部位的 `runtime_*.cpp`；
 - CPU 内置压缩/解压加速器 IAA；
 - `sector_bytes`、CLFLUSH 粒度、缓存行以外的缓存性能细节；
@@ -60,7 +60,7 @@ x86/ARM 架构探针 └─ isa_x86 / isa_arm ───────────�
 
 collector 按**硬件信息部位**划分，一个硬件信息部分对应一个 collector，不按上游项目或数据来源划分目录。每个 collector 可以调用多个 Linux/架构接口，并在字段 `source` 中记录实际来源。
 
-当前 collector 采用对象式实现：所有 collector 继承 `Collector` 抽象接口，通过 `CollectorBase` 统一名称，由 `registered_collectors()` 返回 `std::shared_ptr<Collector>` 注册表；`FactDispatchBus` 只依赖 `Collector::name()` / `Collector::run()` 调度，不直接耦合具体 collector 实现。
+当前 collector 采用对象式实现：所有 collector 继承 `Collector` 抽象接口，通过 `CollectorBase` 统一名称，由 `registered_collectors()` 返回 `std::shared_ptr<Collector>` 注册表；`FactDispatchBus` 只依赖 `Collector::name()` / `Collector::run()` 调度，不直接耦合具体 collector 实现。静态 collector、动态 runtime collector、静态 traits feature 和动态 runtime traits feature 的注册表统一集中在 `src/core/registry/registry.cpp`，声明统一放在 `include/hwpersonal/registry.hpp`。
 
 ### 2.1 Collector 分工与当前数据源
 
@@ -78,6 +78,7 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 | `cache_l2` | L2 容量/ways/sets/line_bytes/共享 CPU 列表/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `size_bytes`、`ways`、`sets`、`line_bytes`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_l3` | L3 总量、实例数、每 slice 容量、ways/sets/line_bytes/共享/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`line_bytes`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_other` | 缓存行大小 | `sysfs` `coherency_line_size` | `line_bytes` |
+| `tlb` | 静态 TLB 结构：level/type/page size/ways/sets/entries/fully associative/shared logical processors | x86 CPUID leaf `0x18` deterministic TLB parameters, leaf `0x02` legacy descriptors (`google/cpu_features GetX86CacheInfo()` 适配) | `tlb_entries` |
 | `isa_x86` | 完整 x86 静态 flags（`cpu_features` 的 `X86Features` + 项目已有 VMX/SVM/SMEP/SMAP）；不支持平台仅输出单个 `unsupported` 标记 | CPUID + XGETBV（OS 状态位门控）；AMD/Hygon 额外 CPUID 叶子；`HasSecondFMA` 品牌字符串判断 | 见 `config/collectors.json` |
 | `isa_arm` | 完整 AArch64 HWCAP/HWCAP2 静态 flags，以及 SVE/SME VL；不支持平台仅输出单个 `unsupported` 标记 | `auxv` HWCAP/HWCAP2、`/proc/cpuinfo` Features fallback、`prctl(PR_SVE_GET_VL)`、`prctl(PR_SME_GET_VL)`；MIDR 白名单补 FP16/RDM | 见 `config/collectors.json` |
 | `disk_devices` | 块设备数量、设备明细（身份、容量、块大小、队列、写缓存、discard、PCIe/NUMA、分区/backing devices）、设备映射 | `/sys/block`、`/sys/class/block`、`/sys/block/*/queue/*`、`/sys/bus/pci/devices`、NVMe sysfs | `device_count`、`devices`、`device_mapping` |
@@ -164,6 +165,7 @@ FactDispatchBus::dispatch(selected_collectors)
 - `numa`：节点数、CPU 归属/CPU→node 映射、online 节点、距离矩阵、节点内存总量（bytes）、节点详情、总内存、`nodes_per_socket` 与 `numa_mode`；
 - `cpu_capability`：数据类型/点积支持矩阵、gather/scatter/permute/lookup/reduction/strided-load 能力矩阵，以及理论峰值算力（`theoretical_peak`）；
 - `cache_l1`/`cache_l2`/`cache_l3`/`cache_other`：容量、实例数、ways、sets、id/inclusive、缓存行；
+- `tlb`：TLB entry 数量、类型计数、支持的页大小和 entries 最小/最大值；
 - `isa_x86`/`isa_arm`：启用的扩展列表与 SVE/SME VL；
 - `disk_devices`：设备/物理盘/分区/dm/md 数量、物理盘总容量、dm/md 逻辑设备容量、物理盘传输类型分布、机械盘/非机械盘/NVMe 数量与 NUMA 节点数量；`disk_count`、`total_capacity_bytes`、机械盘/NVMe/传输/NUMA 统计只基于 `device_type == "disk"` 的物理盘，避免 LVM/RAID/device-mapper 重复计数；
 - `memory_topology`：HMAT/numa 访问属性节点数、memory-side cache 节点数、memory tier 数量与容量/带宽/延迟/缓存汇总、CXL 设备数量与条目；
@@ -171,7 +173,7 @@ FactDispatchBus::dispatch(selected_collectors)
 
 `TraitsDispatchBus` 的特征调度规则：
 
-- 每个特征对应一个独立函数，通过 `registered_traits_features()` 注册（当前 18 个静态特征函数，与 `src/traits/` 硬件部位目录对应）；
+- 每个特征对应一个独立函数，通过 `registered_traits_features()` 注册（当前 19 个静态特征函数，与 `src/traits/` 硬件部位目录对应）；
 - 特征函数只接收事实层总线生成的 `FactLayer`，不直接访问 sysfs/CPUID/procfs；
 - 调度结果 `TraitsDispatchResult` 同时包含 `traits` 对象、`json` 字符串、`scheduled_features` 和 `errors`；
 - `TraitsLayer` 持有完整 `source_facts`，traits JSON 同时输出完整 `facts` 投影和派生 `traits`，保证特征层内容不少于事实层；
@@ -196,10 +198,10 @@ FactDispatchBus::dispatch(selected_collectors)
 
 `RuntimeTraitsDispatchBus`（`include/hwpersonal/runtime_traits_dispatch.hpp`、`src/app/runtime_traits_dispatch_bus.cpp`）只消费 `RuntimeFactSnapshot` 或动态 `FactLayer`，不重新采集硬件，也不访问静态 `FactLayer`：
 
-- 特征函数按硬件部位放在 `src/traits/<硬件部位>/runtime_*.cpp`，每个动态 collector 对应一个动态特征函数，通过 `registered_runtime_traits_features()` 注册，共 15 个；
+- 特征函数按硬件部位放在 `src/traits/<硬件部位>/runtime_*.cpp`，每个动态 collector 对应一个动态特征函数，通过 `registered_runtime_traits_features()` 注册，共 16 个；
 - 特征 key 使用动态 collector 名（例如 `cpu_virtualization_runtime`、`cpu_utilization_runtime`、`cpu_quota_runtime`），与静态特征 key（例如 `cpu_frequency`、`cpu_cores`）不冲突；
 - `RuntimeTraitsLayer` 持有 `version`、`observed_at`、`mode`、`sample_window_ms`、动态 `source_facts` 和聚合后的 `data`；
-- 聚合内容包括利用率与每核百分比摘要、调度/PSI/节流聚合、resctrl 摘要、`numa_runtime` 的 NUMA policy/mems/run-node/cpuset/内存/大页/AnonHugePages/numastat/numa_maps 摘要、磁盘 IO/空间/健康/性能摘要，以及内存容量/有效预算/水位预留/每 NUMA 节点预算/OOM 策略/压力/THP/多页大小大页/带宽延迟/PMU 摘要等；
+- 聚合内容包括利用率与每核百分比摘要、调度/PSI/节流聚合、resctrl 摘要、`numa_runtime` 的 NUMA policy/mems/run-node/cpuset/内存/大页/AnonHugePages/numastat/numa_maps 摘要、磁盘 IO/空间/性能摘要，以及内存容量/有效预算/水位预留/每 NUMA 节点预算/OOM 策略/压力/THP/多页大小大页/带宽延迟/PMU 摘要等；
 - `RuntimeTraitsDispatchResult` 返回 `traits`、`json`、`scheduled_features` 和 `errors`；结果可通过 `save_runtime_traits_layer_file()` 写入文件，通过 `load_runtime_traits_layer_file()` 或 `RuntimeTraitsDispatchBus::dispatch_from_file()` 从持久化 runtime snapshot / runtime traits JSON 恢复；
 - 动态 traits JSON 结构为 `{"version","mode","sample_window_ms","observed_at","facts","traits"}`，其中 `facts` 为完整动态 facts 投影；Schema 见 `schema/runtime_traits.schema.json`。
 
@@ -261,16 +263,19 @@ FactDispatchBus::dispatch(selected_collectors)
 
 ### 2.5.1 平台与 ISA 抽象层
 
-collector、traits、app、topology、utils 不再直接依赖 `platform/linux`、`platform/x86` 或 `platform/arm64` 头文件，统一通过公共平台接口 `hwpersonal/platform/api.hpp` 访问硬件：
+collector、traits、app、topology、utils 不再直接依赖 `platform/linux`、`platform/x86` 或 `platform/arm64` 头文件。通用硬件能力通过 `hwpersonal/platform/api.hpp` 访问，Linux 专属运行时能力通过独立的 `hwpersonal/platform/linux_capabilities.hpp` 访问：
 
-- `platform/cpu.hpp`：CPU 拓扑、cache、核心类型、频率、allowed CPU、线程绑定
-- `platform/numa.hpp`：NUMA 节点、距离、节点内存、policy、大页
-- `platform/system.hpp`：文件/路径、CPU 列表解析、命令执行、当前运行架构
-- `platform/runtime.hpp`：`/proc/stat`/cgroup/PSI/resctrl/cpuinfo 等运行时数据与 `RuntimeSampleCache`
-- `platform/storage.hpp`：块设备、磁盘统计、挂载信息、cgroup IO、IO pressure
-- `platform/memory.hpp`： meminfo、cgroup memory、PSI、HMAT/access attributes、memory-side cache、THP、大页、zone watermark、SMBIOS、NUMA 统计、CXL sysfs
-- `platform/pmu.hpp`：通用 `perf_event_open` PMU 事件读取
-- `platform/isa.hpp`：架构无关的 CPU identity、向量寄存器、AMX tile、ISA profile 和运行时能力
+- `platform/api.hpp` 通用层：
+  - `platform/cpu.hpp`：CPU 拓扑、cache、核心类型、频率、allowed CPU、线程绑定
+  - `platform/numa.hpp`：NUMA 节点、距离、节点内存、policy、大页
+  - `platform/system.hpp`：文件/路径、CPU 列表解析、当前运行架构
+  - `platform/isa.hpp`：架构无关的 CPU identity、向量寄存器、AMX tile、ISA profile 和运行时能力
+- `platform/linux_capabilities.hpp` Linux 能力层（非 Linux 后端提供空结果/安全 stub）：
+  - `platform/runtime.hpp`：`/proc/stat`/cgroup/PSI/resctrl/cpuinfo 等运行时数据与 `RuntimeSampleCache`
+  - `platform/storage.hpp`：块设备、磁盘统计、挂载信息、cgroup IO、IO pressure
+  - `platform/memory.hpp`：meminfo、cgroup memory、PSI、HMAT/access attributes、memory-side cache、THP、大页、zone watermark、NUMA 统计、CXL sysfs
+  - `platform/pmu.hpp`：通用 `perf_event_open` PMU 事件读取
+  - `platform/sample_sources.hpp`：采样源位掩码，供 collector 声明所需采样源
 
 平台后端位于 `src/platform/`：
 
@@ -282,7 +287,7 @@ collector、traits、app、topology、utils 不再直接依赖 `platform/linux`�
 - `src/platform/common/*`：Linux/Windows 共用的 SMBIOS 解析与 `RuntimeSampleCache`
 - `src/platform/windows/*`：Windows 平台后端实现
 
-`include/hwpersonal/platform/` 只保留平台无关公共接口；后端内部头文件与实现放在各自 `src/platform/<platform>` 或 `src/platform/<arch>` 目录中，通过 `hwpersonal_core` 的私有 include 路径访问。新增平台或 ISA 时，上层 collector/traits 不需要修改；只需新增对应 `src/platform/<platform>` 或 `src/platform/<arch>` 实现，并实现 `include/hwpersonal/platform/api.hpp` 中声明的公共接口。
+`include/hwpersonal/platform/` 保留公共接口声明，其中 `api.hpp` 是跨平台通用入口，`linux_capabilities.hpp` 集中 Linux 专属能力接口；后端内部头文件与实现放在各自 `src/platform/<platform>` 或 `src/platform/<arch>` 目录中，通过 `hwpersonal_core` 的私有 include 路径访问。新增平台或 ISA 时，上层通用 collector/traits 不需要修改；需要实现 `api.hpp` 声明的通用接口，并为 `linux_capabilities.hpp` 中的 Linux 能力提供空结果/安全 stub。
 
 ### 2.6 CPU 动态事实层（RuntimeFactDispatchBus）
 
@@ -290,7 +295,7 @@ CPU 动态数据采用独立事实层总线和独立结果对象，与静态 `Fa
 
 - `RuntimeDispatchResult` 包含独立包装对象 `RuntimeFactSnapshot snapshot`（`version`、`observed_at`、`mode`、`sample_window_ms`、`facts`、`json`），以及 `scheduled_collectors`、`skipped_collectors`、`errors`、`validation_errors`；
 - `RuntimeFactDispatchBus` 按 `config/metrics.json` 的 bool 开关调度 `registered_runtime_collectors()`；
-- 每次 dispatch 创建 `RuntimeSampleCache`，将需要两次采样的 `/proc/stat`、cgroup `cpu.stat`、`/proc/diskstats` 和 cgroup `io.stat` 合并到同一个 `sample_window_ms` 采样窗口，避免多个 collector 分别等待；
+- 每次 dispatch 创建 `RuntimeSampleCache`，根据本轮启用的 collector 声明的 `sample_sources()`，只对需要的 `/proc/stat`、cgroup `cpu.stat`、`/proc/diskstats` 或 cgroup `io.stat` 合并到同一个 `sample_window_ms` 采样窗口，避免无关 I/O 和多个 collector 分别等待；
 - 动态 collector 文件按硬件部位放在既有 `src/collectors/` 目录，以 `runtime_*.cpp` 命名：
 
 | 动态 collector | 文件 | 采集字段 |
@@ -299,6 +304,7 @@ CPU 动态数据采用独立事实层总线和独立结果对象，与静态 `Fa
 | `cpu_quota_runtime` | `src/collectors/cpu_cores/runtime_quota.cpp` | `cpu.max`、`cpu_quota_cores`、`cpu_weight`、`nr_periods`/`nr_throttled`/`throttled_usec`、`throttle_ratio`、CPU PSI `some/full` avg10/60/300、`sample_window_ms` |
 | `cpu_isolation_runtime` | `src/collectors/cpu_mapping/runtime_isolation.cpp` | `cpuset_cpus_effective`、`isolated_cpus`、`nohz_full_cpus`、`smt_active` |
 | `cpu_utilization_runtime` | `src/collectors/cpu_cores/runtime_utilization.cpp` | 每核 user/system/idle 百分比、`cpu_utilization_percent`、`loadavg_1m/5m/15m`、`processes_running`、`processes_blocked`、`runqueue_per_cpu`、`cpu_seconds_total`、`cpu_online`、`sample_window_ms` |
+| `cpu_frequency_runtime` | `src/collectors/cpu_frequency/runtime_frequency.cpp` | 每核 `cpuinfo_current/average/min/max_frequency_khz`、`scaling_current/min/max_frequency_khz`、`scaling_governor`、`scaling_available_governors`（移植自 node_exporter `cpufreq`） |
 | `cpu_resctrl_runtime` | `src/collectors/cache_l3/runtime_resctrl.cpp` | `/sys/fs/resctrl/mon_data`：`resctrl_memory_bandwidth_bytes_total`、`resctrl_llc_occupancy_bytes`（移植自 node_exporter `resctrl`） |
 | `numa_runtime` | `src/collectors/numa/runtime_numa.cpp` | `numa_available`、`numa_policy_mode`、`numa_policy_nodemask`、`numa_preferred_node`、`numa_interleave_node`、`numa_mems_allowed`、`numa_run_node_mask`、`numa_cpuset_mems_effective`、`numa_balancing`、`numa_node_memory_bytes`、`numa_node_hugepages`、`numa_node_stats`、`process_numa_maps`、`numa_weighted_interleave_weights`（移植自 numactl/numactl libnuma） |
 | `cpu_capability_runtime` | `src/collectors/cpu_microarch/runtime_capability.cpp` | 运行时实际暴露能力：`xcr0_mask`、`xcomp_supported_mask`/`xcomp_permitted_mask`、`amx_tilecfg_permitted`/`amx_tiledata_permitted`、`runtime_isa_flags`、`sve_vl_bytes`/`sme_vl_bytes`/`sve_permitted`/`sme_permitted` |
@@ -366,7 +372,7 @@ CLI 的 `runtime` 命令支持两种采集形式：
 - 缓存对象：从 `cache_l1`/`cache_l2`/`cache_l3` facts 生成 `type = "Cache"` 对象（含 level/type/size_bytes/ways/sets/line_bytes/cache_id/inclusive），挂到包含其全部共享 CPU 的最深拓扑节点下；
 - NUMA 对象：从 `numa.*` facts 生成 `type = "NUMANode"` 对象，放在 `Machine.memory_children`，包含 cpuset、nodeset、cpu_count、memory_total_kb、memory_total_bytes、distance；若存在 `memory_topology` facts，还会附加 `memory_access_attributes`、`memory_side_cache`、`memory_tier`；
 - `Machine.attributes` 汇总 ISA、位宽/字节序、物理核/逻辑 CPU 数、SMT、核心类型、microarchitecture、allowed cpuset、package/die/cluster 数量等；
-- `Machine.storage_children` 从 `disk_devices.devices` 投影存储层级：`Storage → Controller → Disk → Partition`，存储节点的 `cpuset` 为空数组，设备/分区属性保留在 `attributes`；
+- `Machine.storage_children` 从 `disk_devices.devices` 投影存储层级：`Storage → Controller → Disk / LogicalDevice → Partition`，存储节点的 `cpuset` 为空数组，设备/分区属性保留在 `attributes`；物理盘节点 `type = "Disk"`，`dm`/`md` 节点 `type = "LogicalDevice"`，因此遍历 `Disk` 节点得到的数量和容量与 `Storage` 汇总属性一致；`Storage` 的 `disk_count`/`total_capacity_bytes` 与 `disk_devices` traits 共享同一统计 helper，只统计 `device_type == "disk"` 的物理盘，`dm`/`md` 通过 `dm_count`/`md_count`/`dm_capacity_bytes`/`md_capacity_bytes` 单独统计；
 - 拓扑构建实现位于 `src/topology/topology_builder.cpp`，仅消费 `FactLayer`，拓扑对象模型参考 `hwloc` 的 Machine/Package/Die/Core/PU/Cache/NUMANode 层级概念并映射为 JSON；Schema 为 `schema/topology.schema.json`。
 
 ```bash
@@ -385,7 +391,7 @@ CLI 的 `runtime` 命令支持两种采集形式：
 |---|---|---|---|
 | `open-mpi/hwloc` | 2.16.0 | `hwloc/topology-linux.c`：cpumask 读取、sysfs 新旧拓扑文件名兼容与 AMD compute-unit core ID 判断、缓存发现及空 shared map/sysfs 不可用时回退、associativity 推导、频率/base_frequency/acpi_cppc fallback、PMU + CPUID 1AH/80000026H + capacity/base/max 频率/MIDR 核心类型识别、动态 allowed cpuset、NUMA 节点枚举；`hwloc/topology-x86.c`：Intel/AMD/Zhaoxin CPUID 缓存 fallback 及 sysfs 缺失时的 CPUID 拓扑 fallback。适配到 `src/platform/linux/sysfs.cpp`、`src/platform/x86/{cpuid_cache.cpp,cpuid_topology.cpp}`、`src/collectors/{cpu_mapping,numa,cpu_frequency,core_type}/` | BSD-3-Clause |
 | `pytorch/cpuinfo` | `0d9e8c783663a96e299a6d9ee5ae5bb5ed96e07a` | `src/linux/cpulist.c` 的 CPU list 解析适配到 `src/platform/linux/sysfs.cpp`；`src/arm/linux/{hwcap.c,aarch64-isa.c,api.h}` 与 `src/arm/midr.h` 的 HWCAP/HWCAP2、SVE/SME VL、FP16/RDM 白名单适配到 `src/platform/arm64/hwcap.cpp`；`src/arm/uarch.c` 的完整 AArch64 vendor/uarch 映射适配到 `src/platform/arm64/cpu_identity.cpp` | BSD-2-Clause |
-| `google/cpu_features` | 0.11.0 | `src/impl_x86__base_implementation.inl` 与 `include/internal/{bit_utils.h,cpuid_x86.h}`：完整 `X86Features`、`HasSecondFMA`、AMD/Hygon 额外 CPUID 位和 XGETBV/XCR0 门控适配到 `src/platform/x86/cpuid.cpp`；`include/internal/hwcaps.h`、`include/cpuinfo_aarch64.h` 的完整 AArch64 HWCAP/HWCAP2 位表与 `/proc/self/auxv` 回退用于 `src/platform/arm64/hwcap.cpp` | Apache-2.0 |
+| `google/cpu_features` | 0.11.0 | `src/impl_x86__base_implementation.inl` 与 `include/internal/{bit_utils.h,cpuid_x86.h}`：完整 `X86Features`、`HasSecondFMA`、AMD/Hygon 额外 CPUID 位和 XGETBV/XCR0 门控适配到 `src/platform/x86/cpuid.cpp`；`include/cpu_features_cache_info.h` 与 `GetX86CacheInfo()` 的 leaf 2 TLB descriptor 表适配到 `src/platform/x86/cpuid_tlb.cpp`；`include/internal/hwcaps.h`、`include/cpuinfo_aarch64.h` 的完整 AArch64 HWCAP/HWCAP2 位表与 `/proc/self/auxv` 回退用于 `src/platform/arm64/hwcap.cpp` | Apache-2.0 |
 | `numactl/numactl` | `542d051afd602dff57da7547485c8dbf4376e1b1` | `libnuma.c`、`sysfs.c`、`distance.c`、`numaif.h` 的 NUMA 节点枚举、节点内存（MemTotal/MemFree/MemUsed）、node cpumask、policy/mems-allowed/run-node-mask、cpuset mems、numa_balancing 与 weighted interleave sysfs 读取适配到 `src/platform/linux/numa.cpp`；供静态 `numa`、动态 `numa_runtime` 和 `numa` traits 使用 | LGPL-2.1（上游同时提供 GPL-2.0 的 numactl 工具许可证） |
 | `nlohmann/json` | 3.12.0 | JSON facts 序列化（`src/core/output/json.cpp`），通过 vcpkg manifest 引入 | MIT |
 | Linux kernel 接口 | Linux sysfs/procfs/cgroup UAPI（接口调用） | 拓扑、缓存、NUMA、静态频率上限、allowed cpuset、auxv/prctl，以及 CPU 动态 `/proc/stat`、CPU PSI、`cgroup v2`、scheduler 的读取路径 | 接口使用遵循内核文档 |
@@ -413,14 +419,16 @@ CLI 的 `runtime` 命令支持两种采集形式：
 ├── config/
 │   ├── collectors.json            # 静态 collector 指标布尔开关，默认全部启用
 │   ├── collectors.schema.json     # 静态配置 JSON Schema
-│   └── metrics.json               # CPU 动态 collector 指标布尔开关，默认全部启用
+│   ├── metrics.json               # 动态 collector 指标布尔开关，默认全部启用
+│   └── performance.json           # CPU/磁盘/内存微基准参数
 ├── docs/                          # 设计文档、来源记录
 │   ├── sources.md                 # 上游文件 → 本项目代码映射
 │   └── licenses/                  # 上游许可证原文
 ├── include/hwpersonal/            # 公共头文件
 │   ├── fact.hpp                   # Fact/FactLayer/JsonValue/状态与 JSON 接口
 │   ├── config.hpp                 # 配置加载模型与开关、错误信息
-│   ├── collectors.hpp             # Collector 接口、对象类与统一注册入口
+│   ├── collectors.hpp             # 静态 Collector 接口与对象类
+│   ├── registry.hpp               # 统一注册表声明（collector + traits feature）
 │   ├── dispatch.hpp               # FactDispatchBus 与 DispatchResult
 │   ├── runtime_collectors.hpp     # 动态 RuntimeCollector 接口与类声明
 │   ├── runtime_dispatch.hpp       # RuntimeFactDispatchBus 与 RuntimeDispatchResult
@@ -429,16 +437,18 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   ├── merge.hpp                  # 多来源合并接口
 │   ├── normalize.hpp              # 事实规范化接口
 │   ├── validate.hpp               # 事实校验接口
-│   ├── persistence.hpp            # facts JSON 文件读写方案
+│   ├── persistence.hpp            # 各层 JSON 持久化公共解析/文件接口声明
 │   ├── traits.hpp                 # TraitsLayer 与 traits 聚合接口
-│   ├── traits_dispatch.hpp        # 静态 TraitsDispatchBus 与特征函数注册表
-│   ├── runtime_traits_dispatch.hpp # 动态 CPU RuntimeTraitsDispatchBus 与结果模型
+│   ├── traits_dispatch.hpp        # 静态 TraitsDispatchBus
+│   ├── runtime_traits_dispatch.hpp # 动态 RuntimeTraitsDispatchBus 与结果模型
 │   ├── complete_traits_dispatch.hpp # 静态+动态 CompleteTraitsDispatchBus 与结果模型
 │   ├── traits_parts.hpp           # 按部位拆分的静态/动态 traits 聚合声明
 │   ├── utils/file_io.hpp          # 公共文本文件写入 helper（持久化/CLI 复用）
 │   ├── cli.hpp                    # CLI 入口声明
 │   └── platform/
-│       ├── api.hpp                # 平台无关公共接口总入口
+│       ├── api.hpp                # 平台无关通用接口总入口
+│       ├── linux_capabilities.hpp # Linux 专属能力接口入口
+│       ├── sample_sources.hpp     # RuntimeSampleCache 采样源位掩码
 │       ├── cpu.hpp / numa.hpp / system.hpp
 │       ├── runtime.hpp / storage.hpp / memory.hpp / pmu.hpp
 │       └── isa.hpp                # ISA/微架构/运行时能力公共接口
@@ -454,14 +464,14 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   ├── app/fact_dispatch_bus.cpp  # 静态事实层调度总线和 FactLayer 组装
 │   ├── app/runtime_fact_dispatch_bus.cpp # CPU 动态事实层调度总线
 │   ├── app/topology_dispatch_bus.cpp # 拓扑投影调度总线
-│   ├── app/traits_dispatch_bus.cpp # 静态特征层调度总线和特征函数注册表
-│   ├── app/runtime_traits_dispatch_bus.cpp # 动态 CPU 特征层调度总线和特征函数注册表
+│   ├── app/traits_dispatch_bus.cpp # 静态特征层调度总线
+│   ├── app/runtime_traits_dispatch_bus.cpp # 动态特征层调度总线
 │   ├── app/complete_traits_dispatch_bus.cpp # 静态+动态完整特征层调度总线
 │   ├── topology/topology_builder.cpp # FactLayer → hwloc 风格拓扑树投影
 │   ├── cli/cli.cpp                # facts/traits/runtime/runtime-traits/complete-traits/topology CLI
 │   ├── cli/cli_windows.cpp        # Windows Unicode wmain 入口（Linux 默认使用 src/main.cpp）
-│   ├── config/config.cpp          # nlohmann/json 解析 collectors.json
-│   ├── utils/                     # 公共辅助：int_vector_to_json、cache_helpers、traits_helpers、file_io
+│   ├── config/config.cpp          # collectors/metrics/performance JSON 配置解析
+│   ├── utils/                     # 公共辅助：int_vector_to_json、cache_helpers、traits_helpers、disk_summary、file_io
 │   ├── platform/
 │   │   ├── linux/platform_api.cpp # Linux 后端的公共平台接口实现
 │   │   ├── linux/isa.cpp          # Linux 下 ISA/微架构/运行时能力中性适配
@@ -469,16 +479,19 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   │   ├── linux/affinity.cpp     # 复用/适配 hwloc 的 allowed CPU-set/affinity/线程绑定读取
 │   │   ├── linux/numa.cpp         # 复用/适配 numactl/libnuma 的 NUMA 节点/policy/内存/大页读取
 │   │   ├── linux/runtime.cpp      # 动态 CPU procfs/cgroup/调度/IRQ/采样缓存核心读取
-│   │   ├── linux/runtime_cpu.cpp  # 动态 cpufreq/cpuinfo/vulnerabilities 读取
+│   │   ├── linux/runtime_cpu.cpp  # 动态 procfs cpuinfo 读取
+│   │   ├── linux/runtime_frequency.cpp # 动态 cpufreq 频率/governor 读取
 │   │   ├── linux/runtime_devices.cpp # 动态 resctrl 读取
-│   │   ├── linux/storage.cpp      # 磁盘/文件系统/cgroup IO/SMART 读取
+│   │   ├── linux/storage.cpp      # 磁盘/文件系统/cgroup IO 读取
 │   │   ├── linux/memory.cpp       # 内存/NUMA/SMBIOS/HMAT/THP/CXL 等读取
 │   │   ├── linux/pmu.cpp          # perf_event_open PMU 读取
 │   │   ├── linux/*.hpp            # Linux 后端内部头文件
-│   │   ├── common/smbios.cpp      # Linux/Windows 共用 SMBIOS Type 17/37 解析
+│   │   ├── common/smbios.cpp      # Linux/Windows 共用 SMBIOS Type 16/17/37 解析
 │   │   ├── common/runtime_sample_cache.cpp # Linux/Windows 共用运行时采样缓存
+│   │   ├── x86/cpuid_leaf.hpp     # x86 公共 CPUID leaf / vendor helper
 │   │   ├── x86/cpuid.cpp          # 复用/适配 cpu_features 的 CPUID/XGETBV flags
 │   │   ├── x86/cpuid_cache.cpp    # 复用/适配 hwloc 的 x86 CPUID 缓存 fallback
+│   │   ├── x86/cpuid_tlb.cpp      # 复用/适配 cpu_features GetX86CacheInfo 和 CPUID leaf 18H TLB
 │   │   ├── x86/cpuid_topology.cpp # 复用/适配 hwloc 的 x86 CPUID 拓扑 fallback
 │   │   ├── x86/cpu_identity.cpp   # 复用/适配 cpu_features 的 x86 微架构识别
 │   │   ├── x86/*.hpp              # x86 后端内部头文件（含 MSVC/GCC 兼容 CPUID 层）
@@ -488,8 +501,9 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   │   └── windows/*              # Windows 平台后端实现
 │   ├── core/
 │   │   ├── fact/fact.cpp          # Fact/FactLayer 构造与状态转换
-│   │   ├── persistence/           # 事实层 JSON 文件读写
-│   │   ├── registry/registry.cpp  # collector 注册表
+│   │   ├── persistence/           # facts/traits/runtime snapshot/topology JSON 文件读写
+│   │   ├── registry/registry.cpp  # collector 与 traits feature 统一注册表及名称校验
+│   │   ├── registry/metric_catalog.cpp # 静态/动态 collector metric 元数据清单
 │   │   ├── output/json.cpp        # JSON 序列化
 │   │   ├── merge/fact_merge.cpp   # 多来源合并与冲突保留
 │   │   ├── normalize/             # fact 规范化（排序/时间戳）
@@ -502,14 +516,25 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │   │   ├── cpu_performance/       # 含运行态 runtime_benchmark.cpp（CPU 性能微基准）
 │   │   ├── smt/
 │   │   ├── core_type/
-│   │   ├── cpu_frequency/
+│   │   ├── cpu_frequency/         # runtime_frequency.cpp
 │   │   ├── numa/                  # 含运行态 runtime_numa.cpp
 │   │   ├── cache_l1/
 │   │   ├── cache_l2/
 │   │   ├── cache_l3/              # 含运行态 runtime_resctrl.cpp
 │   │   ├── cache_other/
+│   │   ├── tlb/
 │   │   ├── isa_x86/
-│   │   └── isa_arm/
+│   │   ├── isa_arm/
+│   │   ├── disk_devices/
+│   │   ├── disk_io/               # runtime_disk_io.cpp
+│   │   ├── disk_space/            # runtime_disk_space.cpp
+│   │   ├── disk_performance/      # runtime_disk_benchmark.cpp
+│   │   ├── memory_topology/
+│   │   ├── memory_devices/
+│   │   ├── memory_capacity/       # runtime_memory_capacity.cpp
+│   │   ├── memory_pressure/       # runtime_memory_pressure.cpp
+│   │   ├── memory_vm/             # runtime_memory_vm.cpp
+│   │   └── memory_performance/    # runtime_memory_benchmark.cpp
 │   └── traits/                    # 特征层聚合；与 collectors 按相同信息部位划分
 │       ├── traits_builder.cpp
 │       ├── cpu_arch/
@@ -520,18 +545,37 @@ CLI 的 `runtime` 命令支持两种采集形式：
 │       ├── cpu_capability/        # 静态派生能力矩阵/theoretical_peak
 │       ├── smt/
 │       ├── core_type/
-│       ├── cpu_frequency/
+│       ├── cpu_frequency/         # runtime_frequency.cpp
 │       ├── numa/                  # 含运行态 runtime_numa.cpp
 │       ├── cache_l1/
 │       ├── cache_l2/
 │       ├── cache_l3/              # 含 runtime_resctrl.cpp
 │       ├── cache_other/
+│       ├── tlb/
 │       ├── isa_x86/
 │       ├── isa_arm/
+│       ├── disk_devices/
+│       ├── disk_io/               # runtime_disk_io.cpp
+│       ├── disk_space/            # runtime_disk_space.cpp
+│       ├── disk_performance/      # runtime_disk_performance.cpp
+│       ├── memory_topology/
+│       ├── memory_devices/
+│       ├── memory_capacity/       # runtime_memory_capacity.cpp
+│       ├── memory_pressure/       # runtime_memory_pressure.cpp
+│       ├── memory_vm/             # runtime_memory_vm.cpp
+│       ├── memory_performance/    # runtime_memory_performance.cpp
 │       └── combined_cpu/          # 静态+动态跨层特征 combined_cpu
-└── tests/
-    ├── unit/                      # collector/fallback/config/dispatch/merge/traits/runtime 测试
-    └── fixtures/facts_required_metrics.json  # facts 输出字段 fixture
+├── tests/
+│   ├── unit/                      # collector/fallback/config/dispatch/merge/traits/runtime 测试
+│   └── fixtures/facts_required_metrics.json  # facts 输出字段 fixture
+└── tools/
+    └── http/                      # 独立 HTTP 服务（Python 标准库，无第三方运行时依赖）
+        ├── hwpersonal_http/       # 请求解析、配置生成、响应过滤、HTTP 服务
+        ├── tests/                 # unittest 单元/集成测试
+        ├── examples/              # 请求 JSON 示例
+        ├── server.py              # 兼容启动脚本
+        ├── pyproject.toml         # 包元数据
+        └── README.md
 ```
 
 ## 5. 构建、运行与测试
@@ -574,7 +618,7 @@ cmake --build C:\Users\48427\hwpersonal_win_ninja -j 8
 ctest --test-dir C:\Users\48427\hwpersonal_win_ninja -C Release --output-on-failure
 ```
 
-Windows 后端复用 Win32 API 实现 CPU 拓扑/cache/affinity、NUMA、内存容量、SMBIOS、逻辑盘/文件系统和线程绑定；x86 CPUID 复用 `platform/x86` 后端并支持 MSVC 内建 CPUID；SMBIOS 解析和 `RuntimeSampleCache` 位于 `src/platform/common/` 供 Linux/Windows 共用。Linux 专属能力（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、`perf_event_open` PMU、SMART 外部探测和可选磁盘文件微基准）在 Windows 上按事实状态输出 `n/a` 或 `unsupported`，不影响其他平台功能。
+Windows 后端复用 Win32 API 实现 CPU 拓扑/cache/affinity、NUMA、内存容量、SMBIOS、逻辑盘/文件系统和线程绑定；x86 CPUID 复用 `platform/x86` 后端并支持 MSVC 内建 CPUID；SMBIOS 解析和 `RuntimeSampleCache` 位于 `src/platform/common/` 供 Linux/Windows 共用。Linux 专属能力（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、`perf_event_open` PMU 和可选磁盘文件微基准）在 Windows 上按事实状态输出 `n/a` 或 `unsupported`，不影响其他平台功能。
 
 CLI 入口保持平台分离：非 Windows 构建默认使用 `src/main.cpp`（Linux/标准 `main`），Windows 构建使用 `src/cli/cli_windows.cpp` 的 Unicode `wmain` 入口，将宽字符命令行参数转换为 UTF-8 后复用同一个 `hwpersonal::run_cli()`；因此命令参数、配置和输出格式在 Linux 与 Windows 上保持一致。
 
@@ -683,11 +727,13 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - x86_64 下的 `platform_fallback`：校验 CPUID 缓存、拓扑、混合核心类型回退函数能正常返回；
 - `fact_dispatch_bus`：校验配置布尔值调度、禁用指标/collector 跳过、内部 `FactLayer` 与 JSON 输出一致、校验错误、未知 collector 错误；
 - `config_parse`：校验配置类型/未知顶层键错误、CPU list / cpumask / size 解析；
+- `registry_consistency`：校验注册表名称和 metric 元数据名称非空唯一，默认配置与统一 metric 清单一致，并拒绝未知 collector 和未知 metric；
+- `storage_consistency`：校验 traits 与 topology 对物理盘、`dm`、`md` 的磁盘数量和容量口径一致；
 - `facts_fixture`：按 `tests/fixtures/facts_required_metrics.json` 校验完整 facts 输出字段；
 - `merge_normalize`：校验合并冲突、规范化和重复路径校验；
 - `traits`：校验事实对象到基础 traits 的聚合与 JSON 输出；
 - `traits_dispatch`：校验 `TraitsDispatchBus` 特征函数调度、fact 文件持久化/恢复、`dispatch_from_file()`、traits 结果文件输出及缺失文件错误处理；
-- `runtime_dispatch_bus`：校验动态总线 8 个 collector 调度、启用开关、内部 `FactLayer` 与 JSON 一致、指定 collector 和未知 collector 错误；
+- `runtime_dispatch_bus`：校验动态总线默认启用 collector 调度、启用开关、内部 `FactLayer` 与 JSON 一致、指定 collector 和未知 collector 错误；
 - `runtime_request` / `runtime_timed`：校验 CLI 的按请求单次采集和定时采样输出；
 - `runtime_traits_dispatch`：校验 `RuntimeTraitsDispatchBus` 动态特征函数调度、动态 traits 聚合、JSON 输出及结果文件写入；
 - `complete_traits_dispatch`：校验 `CompleteTraitsDispatchBus` 静态+动态特征合并、两个 source facts 层保留、完整特征层 JSON 输出、重复 trait key 错误处理；
@@ -695,7 +741,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - `topology_dispatch_bus`：校验静态 facts 到 Machine/Package/Die/Cluster/Core/PU/Cache/NUMANode 拓扑树的投影、JSON 输出及缺失 facts 错误；
 - `topology`：校验 CLI topology 命令输出拓扑树。
 
-当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）已通过 `ctest --preset vcpkg-release`，共 30 个测试。实测输出示例：
+当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）已通过 `ctest --preset vcpkg-release`，共 37 个测试。实测输出示例：
 
 - `cpu_arch`：`x86_64`、64 bit、little endian；
 - `cpu_cores`：3 个物理核、6 个逻辑 CPU；
@@ -712,6 +758,8 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 
 ## 6. 采集配置
 
+Configuration files live in `config/`. See `config/README.md` for field descriptions, switch rules, and examples. Standard JSON does not support `//` comments, so the config files use a top-level `_comment` string or string array; both the main binary and the HTTP service ignore it.
+
 静态配置放在 `config/collectors.json`，CPU 动态配置放在 `config/metrics.json`（两者格式和 `CollectionConfig` 校验规则一致）：
 
 - 顶层 `version`：配置版本；
@@ -720,9 +768,10 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - 将某个指标设为 `false` 即关闭该指标采集；全部指标默认为 `true`；
 - 若某 collector 下所有指标都设为 `false`，调度总线会跳过该 collector；指定该 collector 单项采集时返回非零；
 - 配置键与 collector 目录、traits 聚合目录保持一致；
-- 当前由 `src/config/config.cpp` 使用 `nlohmann/json` 解析并校验类型、顶层键和 bool 值，并提供 `last_error()`；
+- 当前由 `src/config/config.cpp` 使用 `nlohmann/json` 解析并校验类型、顶层键和 bool 值，并提供 `last_error()`；CLI 随后通过 `src/core/registry/metric_catalog.cpp` 的统一 metric 清单校验 collector 和 metric 名称，未知 collector 或未知 metric 直接报错；
+- `validate_registered_names()` 在测试中校验四类注册表名称非空且无重复, 并校验静态/动态 metric 元数据清单与注册表 collector 集合一致；
 - `config/collectors.schema.json` 记录配置 JSON Schema；静态/动态配置都使用这一格式；
-- `config/metrics.json` 的 `collectors` 包含 15 个 CPU/NUMA/性能/磁盘/内存动态 collector 的 bool 开关；`disk_performance_runtime` 默认关闭，`memory_performance_runtime` 默认开启（含 `memory_performance` 与 `memory_pmu`），其余默认开启；
+- `config/metrics.json` 的 `collectors` 包含 16 个 CPU/NUMA/性能/磁盘/内存动态 collector 的 bool 开关；`disk_performance_runtime` 默认关闭，`memory_performance_runtime` 默认开启（含 `memory_performance` 与 `memory_pmu`），其余默认开启；
 - `config/performance.json` 单独控制性能微基准参数，`runtime`、`runtime-traits`、`complete-traits` 默认读取该文件，也可用 `--performance-config PATH` 指定；
 - 静态 `FactDispatchBus` 与动态 `RuntimeFactDispatchBus` 在调用 collector 前按 `collector_enabled(collector)` 判断是否调度，调用后按 `enabled(collector, metric)` 过滤 fact；collector 内部仍保留同样的 metric 开关判断。
 
@@ -819,8 +868,8 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 
 已完成的当前状态：
 
-- 静态事实层 17 个 collector 已实现，统一入口和 JSON 序列化已打通；
-- CPU/磁盘/内存动态事实层 15 个 runtime collector 已实现，独立 `RuntimeFactDispatchBus` 与静态 `FactDispatchBus` 分开运行，支持 request/timed 两种 CLI 采集形式；内存 `meminfo`/PSI 解析参考 `prometheus/node_exporter`，HMAT/memory-side cache 访问属性适配自 `open-mpi/hwloc`，SMBIOS 内存模块解析基于 DMTF SMBIOS 规范，`memory_capacity_runtime`/`memory_pressure_runtime`/`memory_vm_runtime`/`memory_performance_runtime` 默认开启；`memory_performance_runtime` 同时输出主动带宽/延迟微基准和通用 `perf_event_open` PMU 计数；
+- 静态事实层 18 个 collector 已实现，统一入口和 JSON 序列化已打通；
+- CPU/磁盘/内存动态事实层 16 个 runtime collector 已实现，独立 `RuntimeFactDispatchBus` 与静态 `FactDispatchBus` 分开运行，支持 request/timed 两种 CLI 采集形式；内存 `meminfo`/PSI 解析参考 `prometheus/node_exporter`，HMAT/memory-side cache 访问属性适配自 `open-mpi/hwloc`，SMBIOS 内存模块解析基于 DMTF SMBIOS 规范，`memory_capacity_runtime`/`memory_pressure_runtime`/`memory_vm_runtime`/`memory_performance_runtime` 默认开启；`memory_performance_runtime` 同时输出主动带宽/延迟微基准和通用 `perf_event_open` PMU 计数；
 - hwloc 风格拓扑投影和独立 `TopologyDispatchBus` 已实现，CLI 提供 `topology` 命令，输出 CPU 层级树、Cache/NUMANode 对象以及 `storage_children` 磁盘层级；
 - 新增 `cpu_microarch.microarchitecture` 微架构识别和 `cpu_mapping.per_core_details` 逐核明细；
 - 事实层调度总线 `FactDispatchBus`、`RuntimeFactDispatchBus`、拓扑总线 `TopologyDispatchBus`、内部对象 `FactLayer`、规范化和校验、独立 CLI 入口已实现；

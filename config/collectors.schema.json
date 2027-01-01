@@ -5,6 +5,13 @@
   "additionalProperties": false,
   "required": ["collectors"],
   "properties": {
+    "_comment": {
+      "description": "Human-readable configuration notes; ignored by hwpersonal",
+      "oneOf": [
+        { "type": "string" },
+        { "type": "array", "items": { "type": "string" } }
+      ]
+    },
     "version": {
       "type": "string",
       "description": "Configuration schema version"

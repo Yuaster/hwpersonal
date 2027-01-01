@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "hwpersonal/platform/cpu.hpp"
 #include "hwpersonal/platform/runtime.hpp"
 
 namespace hwpersonal::platform::linux {
@@ -23,5 +24,6 @@ std::vector<int> read_isolated_cpus();
 std::vector<int> read_nohz_full_cpus();
 std::optional<std::vector<ResctrlDomainInfo>> read_resctrl_l3_domains();
 std::optional<std::vector<ProcCpuInfoEntry>> read_proc_cpuinfo();
+std::map<int, CpuFrequencyRuntimeInfo> read_cpu_frequency_runtime();
 
 }  // namespace hwpersonal::platform::linux

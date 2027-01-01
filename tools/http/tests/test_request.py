@@ -38,6 +38,7 @@ class RequestNormalizationTest(unittest.TestCase):
     def test_config_like_body_derives_parts(self) -> None:
         request = normalize_request(
             {
+                "_comment": ["配置说明", "应被 HTTP 服务忽略"],
                 "version": "0.1",
                 "default_enabled": False,
                 "collectors": {"cpu_arch": {"bit_width": True}},

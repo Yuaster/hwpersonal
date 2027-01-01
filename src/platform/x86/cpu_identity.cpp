@@ -27,22 +27,12 @@
 #include <cstring>
 #include <string>
 
-#include "platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpuid_leaf.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {
 
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
-
-struct Leaf {
-  uint32_t eax, ebx, ecx, edx;
-};
-
-Leaf cpuid_leaf(uint32_t leaf_id, uint32_t subleaf) {
-  Leaf leaf{};
-  detail::cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
-  return leaf;
-}
 
 // Upstream CPUID encoding helper.
 #define CPUID(FAMILY, MODEL) ((((FAMILY) & 0xFF) << 8) | ((MODEL) & 0xFF))

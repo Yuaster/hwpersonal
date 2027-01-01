@@ -7,6 +7,7 @@
  */
 
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -285,20 +286,6 @@ std::vector<int> read_path_as_cpumask(const std::string& path) {
   return cpus;
 }
 
-std::optional<std::string> find_executable(const std::string& name) {
-  if (name.empty()) return std::nullopt;
-  char buffer[MAX_PATH] = {};
-  const DWORD length = ::SearchPathA(nullptr, name.c_str(), nullptr, MAX_PATH,
-                                     buffer, nullptr);
-  if (length == 0 || length >= MAX_PATH) return std::nullopt;
-  return std::string(buffer);
-}
-
-std::optional<std::string> run_command_capture(const std::vector<std::string>& args) {
-  (void)args;
-  return std::nullopt;
-}
-
 ArchitectureInfo read_os_architecture() {
   ArchitectureInfo info;
   SYSTEM_INFO system_info{};
@@ -508,6 +495,14 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
   }
 #endif
   return sets;
+}
+
+std::vector<TlbEntryInfo> read_tlb_entries() {
+  return {};
+}
+
+std::map<int, CpuFrequencyRuntimeInfo> read_cpu_frequency_runtime() {
+  return {};
 }
 
 std::optional<long long> read_cpu_max_frequency_khz(int cpu) {

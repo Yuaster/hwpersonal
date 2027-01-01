@@ -1,4 +1,10 @@
 {
+  "_comment": [
+    "Runtime configuration for hwpersonal runtime, runtime-traits, and complete-traits.",
+    "default_enabled sets the fallback for unlisted runtime collectors or metrics; collectors maps runtime collector names to metric boolean switches.",
+    "disk_performance_runtime is disabled by default. Benchmark parameters live in config/performance.json. See config/README.md.",
+    "The program ignores top-level _comment fields. Standard JSON does not support // comments."
+  ],
   "version": "0.1",
   "default_enabled": true,
   "collectors": {
@@ -46,6 +52,17 @@
       "runqueue_per_cpu": true,
       "cpu_seconds_total": true,
       "cpu_online": true
+    },
+    "cpu_frequency_runtime": {
+      "cpuinfo_current_frequency_khz": true,
+      "cpuinfo_average_frequency_khz": true,
+      "cpuinfo_min_frequency_khz": true,
+      "cpuinfo_max_frequency_khz": true,
+      "scaling_current_frequency_khz": true,
+      "scaling_min_frequency_khz": true,
+      "scaling_max_frequency_khz": true,
+      "scaling_governor": true,
+      "scaling_available_governors": true
     },
     "cpu_resctrl_runtime": {
       "resctrl_memory_bandwidth_bytes_total": true,

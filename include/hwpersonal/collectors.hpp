@@ -97,6 +97,12 @@ class CacheOtherCollector final : public CollectorBase {
   FactList run(const CollectionConfig& config) const override;
 };
 
+class TlbCollector final : public CollectorBase {
+ public:
+  TlbCollector();
+  FactList run(const CollectionConfig& config) const override;
+};
+
 class IsaX86Collector final : public CollectorBase {
  public:
   IsaX86Collector();
@@ -128,7 +134,5 @@ class MemoryDevicesCollector final : public CollectorBase {
 };
 
 using CollectorPtr = std::shared_ptr<Collector>;
-
-const std::vector<CollectorPtr>& registered_collectors();
 
 }  // namespace hwpersonal

@@ -14,12 +14,11 @@
  *
  * Dynamic Linux CPU runtime readers.
  *
- * Dynamic CPU scheduler/stat/softirq/softnet/interrupt/thermal/RAPL/resctrl
- * readers are adapted from prometheus/node_exporter (Apache-2.0; see
- * docs/licenses/node-exporter-LICENSE and docs/sources.md). Other readers wrap
- * Linux procfs/sysfs and system calls for the runtime CPU facts described in
- * hardware.md. They use the project's existing procfs/sysfs helpers from
- * platform/linux/sysfs.hpp.
+ * Procfs/stat/cgroup CPU and pressure readers are adapted from
+ * prometheus/node_exporter (Apache-2.0; see docs/licenses/node-exporter-LICENSE
+ * and docs/sources.md). Other readers wrap Linux procfs/sysfs and system calls
+ * for the runtime CPU facts described in hardware.md. They use the project's
+ * existing procfs/sysfs helpers from platform/linux/sysfs.hpp.
  */
 
 #include "platform/linux/runtime.hpp"

@@ -51,6 +51,7 @@ int main() {
 
   const std::string config_path = temp_test_path("hwpersonal_config_parse_test.json");
   if (!write_file(config_path, R"({
+    "_comment": ["配置说明", "应被解析器忽略"],
     "version": "0.1",
     "default_enabled": true,
     "collectors": {
@@ -95,7 +96,7 @@ int main() {
 
   const std::string performance_path = temp_test_path("hwpersonal_performance_config_test.json");
   if (!write_file(performance_path,
-                  R"({"version":"0.1","core_to_core_latency":{"max_cpus":8}})")) {
+                  R"({"_comment":"性能配置说明","version":"0.1","core_to_core_latency":{"max_cpus":8}})")) {
     return 17;
   }
   hwpersonal::PerformanceConfig performance;

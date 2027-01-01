@@ -182,6 +182,7 @@ def normalize_request(
         "collectors",
         "version",
         "default_enabled",
+        "_comment",
         "config",
         "facts_config",
         "static_config",
@@ -213,6 +214,8 @@ def normalize_request(
             "default_enabled": payload.get("default_enabled", True),
             "collectors": payload["collectors"],
         }
+        if "_comment" in payload:
+            config_like["_comment"] = payload["_comment"]
     elif "version" in payload or "default_enabled" in payload:
         raise RequestError(
             400, "top-level version/default_enabled requires a collectors object"

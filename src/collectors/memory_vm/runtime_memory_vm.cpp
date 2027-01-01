@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 
 namespace hwpersonal {

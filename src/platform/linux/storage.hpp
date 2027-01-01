@@ -20,7 +20,5 @@ std::optional<FilesystemSpaceInfo> read_filesystem_space(
     const std::string& mount_point,
     const std::string& options,
     const std::string& super_options);
-std::optional<std::string> find_executable(const std::string& name);
-std::optional<std::string> run_command_capture(const std::vector<std::string>& args);
 
 }  // namespace hwpersonal::platform::linux

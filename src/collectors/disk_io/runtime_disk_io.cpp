@@ -18,6 +18,7 @@
 #include <utility>
 #include <vector>
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 
 namespace hwpersonal {
@@ -110,6 +111,10 @@ JsonValue parse_cgroup_io_max(const std::string& text) {
 
 DiskIoRuntimeCollector::DiskIoRuntimeCollector()
     : RuntimeCollectorBase("disk_io_runtime") {}
+
+platform::RuntimeSampleMask DiskIoRuntimeCollector::sample_sources() const {
+  return platform::kSampleDiskstats;
+}
 
 FactList DiskIoRuntimeCollector::run(
     const CollectionConfig& config,

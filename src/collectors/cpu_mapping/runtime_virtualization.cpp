@@ -10,11 +10,16 @@
 
 #include "hwpersonal/utils/json_helpers.hpp"
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 namespace hwpersonal {
 
 CpuVirtualizationRuntimeCollector::CpuVirtualizationRuntimeCollector()
     : RuntimeCollectorBase("cpu_virtualization_runtime") {}
+
+platform::RuntimeSampleMask CpuVirtualizationRuntimeCollector::sample_sources() const {
+  return platform::kSampleProcStat;
+}
 
 FactList CpuVirtualizationRuntimeCollector::run(
     const CollectionConfig& config,

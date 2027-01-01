@@ -30,6 +30,7 @@
 
 #include "hwpersonal/utils/json_helpers.hpp"
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 namespace hwpersonal {
 namespace {
@@ -42,6 +43,10 @@ long long sum_times(const platform::CpuTimes& t) {
 
 CpuUtilizationRuntimeCollector::CpuUtilizationRuntimeCollector()
     : RuntimeCollectorBase("cpu_utilization_runtime") {}
+
+platform::RuntimeSampleMask CpuUtilizationRuntimeCollector::sample_sources() const {
+  return platform::kSampleProcStat;
+}
 
 FactList CpuUtilizationRuntimeCollector::run(
     const CollectionConfig& config,

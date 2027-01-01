@@ -8,6 +8,24 @@
 #include <nlohmann/json.hpp>
 
 namespace hwpersonal {
+namespace {
+
+bool valid_comment(const nlohmann::json& value, std::string* error) {
+  if (value.is_string()) return true;
+  if (value.is_array()) {
+    for (const auto& item : value) {
+      if (!item.is_string()) {
+        if (error != nullptr) *error = "'_comment' array entries must be strings";
+        return false;
+      }
+    }
+    return true;
+  }
+  if (error != nullptr) *error = "'_comment' must be a string or an array of strings";
+  return false;
+}
+
+}  // namespace
 
 bool CollectionConfig::fail(std::string message) {
   last_error_ = std::move(message);
@@ -32,6 +50,11 @@ bool CollectionConfig::load(const std::string& path) {
   }
 
   for (auto it = root.begin(); it != root.end(); ++it) {
+    if (it.key() == "_comment") {
+      std::string error;
+      if (!valid_comment(it.value(), &error)) return fail("config " + error);
+      continue;
+    }
     if (it.key() != "version" && it.key() != "default_enabled" && it.key() != "collectors") {
       return fail("unknown top-level config key: " + it.key());
     }
@@ -129,6 +152,13 @@ bool PerformanceConfig::load(const std::string& path) {
     return fail("performance config root must be a JSON object");
   }
   for (auto it = root.begin(); it != root.end(); ++it) {
+    if (it.key() == "_comment") {
+      std::string error;
+      if (!valid_comment(it.value(), &error)) {
+        return fail("performance config " + error);
+      }
+      continue;
+    }
     if (it.key() != "version" && it.key() != "core_to_core_latency" &&
         it.key() != "multithread" && it.key() != "disk_benchmark" &&
         it.key() != "memory_benchmark") {

@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "hwpersonal/platform/sample_sources.hpp"
 #include "hwpersonal/platform/storage.hpp"
 
 namespace hwpersonal::platform {
@@ -114,7 +115,8 @@ std::optional<std::vector<ProcCpuInfoEntry>> read_proc_cpuinfo();
 
 class RuntimeSampleCache {
  public:
-  explicit RuntimeSampleCache(long long sample_window_ms);
+  explicit RuntimeSampleCache(long long sample_window_ms,
+                              RuntimeSampleMask sample_sources = kSampleAll);
 
   long long sample_window_ms() const { return sample_window_ms_; }
 
@@ -131,6 +133,7 @@ class RuntimeSampleCache {
   void ensure_sampled() const;
 
   long long sample_window_ms_ = 0;
+  RuntimeSampleMask sample_sources_ = kSampleAll;
   mutable bool sampled_ = false;
   mutable std::optional<std::pair<ProcStatSample, ProcStatSample>> proc_stat_pair_;
   mutable std::optional<std::pair<CgroupCpuStat, CgroupCpuStat>> cgroup_stat_pair_;

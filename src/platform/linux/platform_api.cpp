@@ -5,6 +5,7 @@
  */
 
 #include "hwpersonal/platform/api.hpp"
+#include "hwpersonal/platform/linux_capabilities.hpp"
 
 #include <cstdlib>
 #include <map>
@@ -19,6 +20,7 @@
 #include "platform/linux/runtime.hpp"
 #include "platform/linux/storage.hpp"
 #include "platform/linux/sysfs.hpp"
+#include "platform/x86/cpuid_tlb.hpp"
 
 namespace hwpersonal::platform {
 
@@ -46,12 +48,6 @@ std::optional<long long> parse_size_bytes(const std::string& text) {
 }
 std::vector<int> read_path_as_cpumask(const std::string& path) {
   return linux::read_path_as_cpumask(path);
-}
-std::optional<std::string> find_executable(const std::string& name) {
-  return linux::find_executable(name);
-}
-std::optional<std::string> run_command_capture(const std::vector<std::string>& args) {
-  return linux::run_command_capture(args);
 }
 ArchitectureInfo read_os_architecture() {
   ArchitectureInfo info;
@@ -95,6 +91,16 @@ std::vector<CpuTopologyEntry> read_cpu_topology() {
 }
 std::vector<CacheInstance> read_cache_instances() {
   return linux::read_cache_instances();
+}
+std::vector<TlbEntryInfo> read_tlb_entries() {
+#if defined(__x86_64__) || defined(__i386__)
+  return x86::read_x86_tlb_entries();
+#else
+  return {};
+#endif
+}
+std::map<int, CpuFrequencyRuntimeInfo> read_cpu_frequency_runtime() {
+  return linux::read_cpu_frequency_runtime();
 }
 CoreTypeCpuSets read_core_type_cpu_sets() {
   return linux::read_core_type_cpu_sets();

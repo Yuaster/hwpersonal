@@ -16,9 +16,6 @@ std::vector<int> parse_cpu_list(const std::string& text);
 std::optional<long long> parse_size_bytes(const std::string& text);
 std::vector<int> read_path_as_cpumask(const std::string& path);
 
-std::optional<std::string> find_executable(const std::string& name);
-std::optional<std::string> run_command_capture(const std::vector<std::string>& args);
-
 struct ArchitectureInfo {
   std::string name = "unknown";
   std::string source = "platform";

@@ -23,31 +23,12 @@
 #include <string>
 #include <vector>
 
-#include "platform/x86/cpuid_portable.hpp"
+#include "platform/x86/cpuid_leaf.hpp"
 
 namespace hwpersonal::platform::x86 {
 namespace {
 
 #if defined(__x86_64__) || defined(__i386__) || defined(_M_X64) || defined(_M_IX86)
-
-struct Leaf {
-  uint32_t eax, ebx, ecx, edx;
-};
-
-Leaf cpuid_leaf(uint32_t leaf_id, uint32_t subleaf) {
-  Leaf leaf{};
-  detail::cpuid_count(leaf_id, subleaf, leaf.eax, leaf.ebx, leaf.ecx, leaf.edx);
-  return leaf;
-}
-
-std::string read_vendor() {
-  const Leaf leaf = cpuid_leaf(0, 0);
-  char vendor[13] = {};
-  std::memcpy(vendor, &leaf.ebx, 4);
-  std::memcpy(vendor + 4, &leaf.edx, 4);
-  std::memcpy(vendor + 8, &leaf.ecx, 4);
-  return vendor;
-}
 
 // Same Intel 0x0B/0x1F, AMD 0x80000026 and AMD 0x8000001E hierarchy
 // selection as hwloc look_proc().

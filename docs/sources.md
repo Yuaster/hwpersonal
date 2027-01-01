@@ -62,6 +62,16 @@
 | `read_cpuid_topology()` | `look_procs()` | 按 CPU 绑定、读取 CPUID、恢复原始 affinity mask；每个 CPU 读取后组合为 package/core/die/cluster 条目 |
 | `read_cpuid_hybrid_core_types()` | `look_cpukinds_intel()`、`look_cpukinds_amd()`、`look_proc()` | 保留 Intel `CPUID.1AH`（Atom/Core）和 AMD `CPUID.80000026H`（P/E/LP）混合核心类型回退；由 `read_core_type_cpu_sets()` 在 PMU/capacity 不可用时调用 |
 
+### 2.1.3 `src/platform/x86/cpuid_tlb.cpp`
+
+复用来源：`google/cpu_features 0.11.0` 的 `include/cpu_features_cache_info.h` 与 `src/impl_x86__base_implementation.inl` 中 `GetCacheLevelInfo()` / `ParseLeaf2()` / `GetX86CacheInfo()` 的 TLB descriptor 表；补充 Intel SDM CPUID leaf `0x18` deterministic address translation parameters 解析。
+
+| 本项目函数/逻辑 | 上游来源/规范 | 适配说明 |
+|---|---|---|
+| `read_leaf18_tlbs()` | Intel SDM CPUID leaf `0x18` | 解析 deterministic TLB 的 type、level、page size bitmap、ways、sets、entries、fully-associative 标志和 shared logical processors |
+| `read_leaf2_tlbs()` | `google/cpu_features` `ParseLeaf2()` / `GetCacheLevelInfo()` 的 TLB 条目 | 当 leaf `0x18` 不可用时，从 CPUID leaf `0x02` descriptor bytes 中读取 TLB/DTLB/STLB 条目；仅保留 TLB 相关 descriptor |
+| `read_x86_tlb_entries()` | `GetX86CacheInfo()` 路由思路 | 优先 leaf `0x18`，为空时回退 leaf `0x02`；非 x86 返回空 |
+
 ### 2.2 `src/collectors/cpu_mapping/cpu_mapping.cpp`
 
 复用来源：`hwloc 2.16.0 hwloc/topology-linux.c`。
@@ -134,7 +144,7 @@
 复用来源：
 
 - `read_allowed_cpus()` 位于 `src/platform/linux/affinity.cpp`，适配自 `hwloc 2.16.0 hwloc/topology-linux.c` 的 `hwloc_linux_find_kernel_nr_cpus()` 和 `hwloc_linux_get_tid_cpubind()`（BSD-3-Clause），保留动态 CPU set 分配、`sched_getaffinity()` 和 `/proc/self/status` 回退；静态 `cpu_mapping` 与动态 `cpu_virtualization_runtime`/`cpu_isolation_runtime` 共用该读取函数，避免各自复制 hwloc 逻辑；
-- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、cgroup v2 CPU 接口、isolated/nohz_full、SMT 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 `/proc/cpuinfo` 解析（供运行时 ISA 能力采集复用），`runtime_devices.cpp` 负责 resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
+- `src/platform/linux/runtime.cpp` 负责 `/proc/stat`、CPU PSI、loadavg、cgroup v2 CPU 接口、isolated/nohz_full、SMT 与共享采样缓存 `RuntimeSampleCache`；`runtime_cpu.cpp` 负责 `/proc/cpuinfo` 解析（供运行时 ISA 能力采集复用），`runtime_frequency.cpp` 负责 cpufreq 频率与 governor 读取，`runtime_devices.cpp` 负责 resctrl；这些公共内部解析共用同目录 `runtime_internal.hpp`；
 - Linux kernel procfs/sysfs/cgroup v2 接口说明：`/proc/stat`、`/proc/pressure/cpu`、`/proc/loadavg`、`/proc/self/cgroup`、`/sys/fs/cgroup/.../{cpu.max,cpu.weight,cpu.stat,cpuset.cpus.effective}`、`/sys/devices/system/cpu/isolated`/`nohz_full`/`smt/active`；其余 CPU 动态读取的 node_exporter 来源见 2.11；
 - CPU list/cpumask、sysfs 文本读取等公共解析复用本项目 `src/platform/linux/sysfs.cpp` 中已适配自 `hwloc`/`cpuinfo` 的实现。
 
@@ -144,6 +154,7 @@
 - `src/collectors/cpu_mapping/runtime_isolation.cpp`；
 - `src/collectors/cpu_cores/runtime_quota.cpp`；
 - `src/collectors/cpu_cores/runtime_utilization.cpp`；
+- `src/collectors/cpu_frequency/runtime_frequency.cpp`；
 - `src/collectors/cache_l3/runtime_resctrl.cpp`；
 - `src/collectors/numa/runtime_numa.cpp`；
 - `src/collectors/cpu_microarch/runtime_capability.cpp`；
@@ -165,10 +176,11 @@
 | node_exporter collector/文件 | 本项目实现 | 移植内容与指标映射 |
 |---|---|---|
 | `cpu_linux.go`（`/proc/stat` CPU 时间、online、isolated） | `src/collectors/cpu_cores/runtime_utilization.cpp`、`src/collectors/cpu_mapping/runtime_isolation.cpp`、`src/platform/linux/runtime.cpp` | 保留 per-CPU 时间累计值（`user`/`nice`/`system`/`idle`/`iowait`/`irq`/`softirq`/`steal`）及换算为秒的规则，输出 `cpu_seconds_total`、`cpu_online`、`isolated_cpus`/`nohz_full_cpus`；`cpu_online` 与上游一致，仅在 `cpu0/online` 存在时输出 |
+| `cpufreq_linux.go`（`/sys/devices/system/cpu/cpu*/cpufreq/*`） | `src/platform/linux/runtime_frequency.cpp`、`src/collectors/cpu_frequency/runtime_frequency.cpp`、`src/traits/cpu_frequency/runtime_frequency.cpp` | 读取 `cpuinfo_cur_freq`/`cpuinfo_avg_freq`/`cpuinfo_min_freq`/`cpuinfo_max_freq`、`scaling_cur_freq`/`scaling_min_freq`/`scaling_max_freq`、`scaling_governor`、`scaling_available_governors`；频率统一换算为 kHz，支持 policy 目录 fallback |
 | `pressure_linux.go` | `src/collectors/cpu_cores/runtime_quota.cpp`、`src/platform/linux/runtime.cpp` | 保留 `/proc/pressure/cpu` 解析及 `PSI` 语义，输出 `psi_some_avg10/60/300`、`psi_full_avg10/60/300` |
 | `resctrl_linux.go` + `procfs/resctrlfs/mon_data.go` | `src/collectors/cache_l3/runtime_resctrl.cpp`、`src/platform/linux/runtime_devices.cpp` | 保留 `/sys/fs/resctrl/mon_data/mon_<resource>_<id>` 解析，仅输出 `L3`，domain id 去除前导零；读取 `mbm_total_bytes`、`mbm_local_bytes`、`llc_occupancy`，输出 `resctrl_memory_bandwidth_bytes_total`、`resctrl_llc_occupancy_bytes` |
 
-当前保留的 node_exporter 相关 Linux collector 包括 `cpu` 的时间/online/isolated 部分、`pressure` 的 CPU 部分、`resctrl`；`loadavg` 的 `load1/5/15` 语义对应本项目已有的 `loadavg_1m/5m/15m`。
+当前保留的 node_exporter 相关 Linux collector 包括 `cpu` 的时间/online/isolated 部分、`cpufreq`、`pressure` 的 CPU 部分、`resctrl`；`loadavg` 的 `load1/5/15` 语义对应本项目已有的 `loadavg_1m/5m/15m`。
 
 仍未移植的 node_exporter collector：`perf_linux.go`（需要长期持有 `perf_event_open` fd、PMU/软件/缓存/跟踪点事件和权限，且上游默认禁用，当前请求/定时动态总线以无持久 fd 的快照采集为主）、`processes_linux.go` 与 `cgroups_linux.go`（属于进程/线程与 cgroup 资源汇总，不属于纯 CPU 硬件动态指标；本项目的 cgroup CPU quota/stat 已在 `runtime_quota.cpp` 中实现）。
 
@@ -227,7 +239,7 @@ Windows 平台后端位于 `src/platform/windows/platform_api.cpp` 和 `src/plat
 | Win32 `GetLogicalDrives`/`GetDiskFreeSpaceEx`/`GetVolumeInformation` | `read_block_devices()`、`read_mount_info()`、`read_filesystem_space()` | Windows 逻辑盘容量、文件系统和可用空间 |
 | Win32 `SetThreadAffinityMask`/`GetProcessAffinityMask` | `read_allowed_cpus()`、`bind_current_thread_to_cpu()` | 运行时 CPU 亲和性；x86 CPUID fallback 通过 `cpuid_portable.hpp` 兼容 MSVC |
 | MSVC `__cpuidex`/`_xgetbv` + 项目 x86 CPUID/MIDR 后端 | `src/platform/x86/cpuid_portable.hpp`、`src/platform/windows/isa.cpp` | x86 CPUID/AMX/vector register/微架构在 Windows 下采集 |
-| Linux 专属接口（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、perf_event_open、SMART、可选磁盘文件微基准） | Windows 后端返回 `n/a`/空集合/`unsupported` | 不影响 Linux 路径；Windows 不伪造不可用数据 |
+| Linux 专属接口（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、perf_event_open、可选磁盘文件微基准） | Windows 后端返回 `n/a`/空集合/`unsupported` | 不影响 Linux 路径；Windows 不伪造不可用数据 |
 
 Windows 后端复用项目已适配的 `platform/x86` CPUID 逻辑和公共 SMBIOS/RuntimeSampleCache 代码，未引入 GPL 外部工具或额外硬件采集库。Windows CLI 入口位于 `src/cli/cli_windows.cpp`（`wmain` + UTF-8 参数转换），默认 Linux/非 Windows 构建继续使用 `src/main.cpp` 与 `src/cli/cli.cpp`。
 
@@ -236,7 +248,7 @@ Windows 后端复用项目已适配的 `platform/x86` CPUID 逻辑和公共 SMBI
 以下内容仍为本项目自身的薄封装，不涉及重新实现上游检测算法：
 
 - `src/collectors/cpu_arch/cpu_arch.cpp`：`uname`、编译平台位宽/字节序；
-- `src/core/fact/`、`src/core/output/json.cpp`、`src/core/registry/`、`src/config/`：本项目 fact 模型、JSON 输出（使用 `nlohmann/json`）、配置解析与注册；
+- `src/core/fact/`、`src/core/output/json.cpp`、`src/core/registry/`、`src/config/`：本项目 fact 模型、JSON 输出（使用 `nlohmann/json`）、配置解析与统一注册表；
 - `src/app/`、`src/cli/`：静态/动态事实层调度总线、拓扑投影调度总线、规范化/校验、traits 聚合和 CLI；
 - `src/core/merge/`、`src/core/normalize/`、`src/core/validate/`：合并冲突保留、规范化和结构校验；
 - 各 collector 的配置开关判断和 JSON fact 组装；

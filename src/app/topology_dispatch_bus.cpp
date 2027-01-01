@@ -1,7 +1,6 @@
 #include "hwpersonal/topology_dispatch.hpp"
 
 #include "hwpersonal/persistence.hpp"
-#include "hwpersonal/utils/file_io.hpp"
 
 namespace hwpersonal {
 
@@ -25,13 +24,6 @@ TopologyDispatchResult TopologyDispatchBus::dispatch_from_file(
     return result;
   }
   return dispatch(*facts);
-}
-
-bool save_topology_layer_file(const TopologyLayer& topology,
-                              const std::string& path,
-                              std::string* error) {
-  return utils::write_text_file(path, topology_to_json(topology), "topology file",
-                                error);
 }
 
 }  // namespace hwpersonal

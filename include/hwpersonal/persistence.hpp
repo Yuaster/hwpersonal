@@ -7,8 +7,10 @@
 
 namespace hwpersonal {
 
-// Persists/restores a FactLayer using the same JSON format produced by the
-// facts CLI (see schema/facts.schema.json).
+// Persistence helpers. FactLayer uses the same JSON format produced by the
+// facts CLI (see schema/facts.schema.json). Traits, runtime snapshots, runtime
+// traits, complete traits and topology persistence are declared in their
+// respective layer headers and implemented under src/core/persistence/.
 bool save_fact_layer_file(const FactLayer& layer,
                           const std::string& path,
                           std::string* error = nullptr);
