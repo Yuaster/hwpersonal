@@ -14,6 +14,7 @@
 #endif
 #include <windows.h>
 #include <winreg.h>
+#include <powrprof.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -28,6 +29,7 @@
 #include <tuple>
 #include <vector>
 
+#include "platform/x86/cpuid_tlb.hpp"
 #include "platform/x86/cpuid_topology.hpp"
 
 namespace hwpersonal::platform {
@@ -150,6 +152,17 @@ std::optional<long long> read_registry_cpu_mhz(int cpu) {
   }
   return static_cast<long long>(mhz);
 }
+
+// Layout documented for CallNtPowerInformation(ProcessorInformation).
+// Some recent SDK header sets no longer define this structure.
+struct ProcessorPowerInformation {
+  ULONG Number;
+  ULONG MaxMhz;
+  ULONG CurrentMhz;
+  ULONG MhzLimit;
+  ULONG MaxIdleState;
+  ULONG CurrentIdleState;
+};
 
 }  // namespace
 
@@ -498,11 +511,64 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
 }
 
 std::vector<TlbEntryInfo> read_tlb_entries() {
+#if defined(_M_X64) || defined(_M_IX86)
+  return x86::read_x86_tlb_entries();
+#else
   return {};
+#endif
 }
 
 std::map<int, CpuFrequencyRuntimeInfo> read_cpu_frequency_runtime() {
-  return {};
+  std::map<int, CpuFrequencyRuntimeInfo> result;
+  const DWORD processor_count = ::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+  if (processor_count > 0) {
+    std::vector<ProcessorPowerInformation> entries(processor_count);
+    const ULONG output_size =
+        static_cast<ULONG>(entries.size() * sizeof(ProcessorPowerInformation));
+    const LONG status = ::CallNtPowerInformation(
+        ProcessorInformation, nullptr, 0, entries.data(), output_size);
+    if (status == 0) {
+      for (const auto& entry : entries) {
+        const int cpu = static_cast<int>(entry.Number);
+        if (cpu < 0) continue;
+        CpuFrequencyRuntimeInfo info;
+        if (entry.CurrentMhz > 0) {
+          const long long khz = static_cast<long long>(entry.CurrentMhz) * 1000LL;
+          info.cpuinfo_current_frequency_khz = khz;
+          info.scaling_current_frequency_khz = khz;
+        }
+        if (entry.MaxMhz > 0) {
+          const long long khz = static_cast<long long>(entry.MaxMhz) * 1000LL;
+          info.cpuinfo_max_frequency_khz = khz;
+          info.scaling_max_frequency_khz = khz;
+        }
+        if (!info.cpuinfo_current_frequency_khz &&
+            !info.cpuinfo_max_frequency_khz) {
+          continue;
+        }
+        info.source = "windows:CallNtPowerInformation(ProcessorInformation)";
+        result[cpu] = std::move(info);
+      }
+    }
+  }
+
+  // Fill missing CPUs and maximum-frequency fields from the registry value
+  // used by the static Windows frequency collector.
+  for (int cpu : online_cpus_windows()) {
+    const auto mhz = read_registry_cpu_mhz(cpu);
+    if (!mhz || *mhz <= 0) continue;
+    auto& info = result[cpu];
+    if (!info.cpuinfo_max_frequency_khz) {
+      info.cpuinfo_max_frequency_khz = *mhz * 1000LL;
+    }
+    if (!info.scaling_max_frequency_khz) {
+      info.scaling_max_frequency_khz = *mhz * 1000LL;
+    }
+    if (info.source.empty()) {
+      info.source = "windows:registry:HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\<cpu>\\~MHz";
+    }
+  }
+  return result;
 }
 
 std::optional<long long> read_cpu_max_frequency_khz(int cpu) {

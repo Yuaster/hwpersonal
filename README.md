@@ -618,7 +618,7 @@ cmake --build C:\Users\48427\hwpersonal_win_ninja -j 8
 ctest --test-dir C:\Users\48427\hwpersonal_win_ninja -C Release --output-on-failure
 ```
 
-Windows 后端复用 Win32 API 实现 CPU 拓扑/cache/affinity、NUMA、内存容量、SMBIOS、逻辑盘/文件系统和线程绑定；x86 CPUID 复用 `platform/x86` 后端并支持 MSVC 内建 CPUID；SMBIOS 解析和 `RuntimeSampleCache` 位于 `src/platform/common/` 供 Linux/Windows 共用。Linux 专属能力（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、`perf_event_open` PMU 和可选磁盘文件微基准）在 Windows 上按事实状态输出 `n/a` 或 `unsupported`，不影响其他平台功能。
+Windows 后端复用 Win32 API 实现 CPU 拓扑/cache/affinity、NUMA、内存容量、SMBIOS、逻辑盘/文件系统和线程绑定；x86 CPUID 复用 `platform/x86` 后端并支持 MSVC 内建 CPUID，包含静态 TLB CPUID leaf `0x18`/`0x02` 采集；运行时 CPU 频率通过 `CallNtPowerInformation(ProcessorInformation)` 读取当前/最大频率，并用注册表 `~MHz` 补齐最大频率兜底；SMBIOS 解析和 `RuntimeSampleCache` 位于 `src/platform/common/` 供 Linux/Windows 共用。Linux 专属能力（cgroup v2、PSI、resctrl、HMAT/CXL sysfs、`perf_event_open` PMU、cpufreq governor/min/avg 字段和可选磁盘文件微基准）在 Windows 上按事实状态输出 `n/a` 或 `unsupported`，不影响其他平台功能。
 
 CLI 入口保持平台分离：非 Windows 构建默认使用 `src/main.cpp`（Linux/标准 `main`），Windows 构建使用 `src/cli/cli_windows.cpp` 的 Unicode `wmain` 入口，将宽字符命令行参数转换为 UTF-8 后复用同一个 `hwpersonal::run_cli()`；因此命令参数、配置和输出格式在 Linux 与 Windows 上保持一致。
 

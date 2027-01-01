@@ -56,6 +56,7 @@ struct CpuFrequencyRuntimeInfo {
   std::optional<long long> scaling_max_frequency_khz;
   std::optional<std::string> scaling_governor;
   std::vector<std::string> scaling_available_governors;
+  std::string source;
 };
 
 struct CoreTypeCpuSets {

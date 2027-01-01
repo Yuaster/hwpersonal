@@ -31,6 +31,15 @@ namespace {
 
 using FrequencyInfo = platform::CpuFrequencyRuntimeInfo;
 
+std::string runtime_source(const std::map<int, FrequencyInfo>& data,
+                           const std::string& fallback) {
+  for (const auto& [cpu, info] : data) {
+    (void)cpu;
+    if (!info.source.empty()) return info.source;
+  }
+  return fallback;
+}
+
 void add_khz_map(FactList& facts,
                  const CollectionConfig& config,
                  const std::string& collector,
@@ -45,8 +54,8 @@ void add_khz_map(FactList& facts,
       values["cpu" + std::to_string(cpu)] = *(info.*member);
     }
   }
-  const std::string source =
-      "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/" + std::string(filename);
+  const std::string source = runtime_source(
+      data, "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/" + std::string(filename));
   if (!values.empty()) {
     add_fact(facts, collector, metric, std::move(values), "khz", FactStatus::Ok,
              source.c_str());
@@ -98,14 +107,15 @@ FactList CpuFrequencyRuntimeCollector::run(
         values["cpu" + std::to_string(cpu)] = *info.scaling_governor;
       }
     }
-    const char* source =
-        "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor";
+    const std::string source = runtime_source(
+        data,
+        "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor");
     if (!values.empty()) {
       add_fact(facts, collector, "scaling_governor", std::move(values), "table",
-               FactStatus::Ok, source);
+               FactStatus::Ok, source.c_str());
     } else {
       add_fact(facts, collector, "scaling_governor", nullptr, "table",
-               FactStatus::NotAvailable, source);
+               FactStatus::NotAvailable, source.c_str());
     }
   }
 
@@ -119,14 +129,15 @@ FactList CpuFrequencyRuntimeCollector::run(
       }
       values["cpu" + std::to_string(cpu)] = std::move(governors);
     }
-    const char* source =
-        "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/scaling_available_governors";
+    const std::string source = runtime_source(
+        data,
+        "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/scaling_available_governors");
     if (!values.empty()) {
       add_fact(facts, collector, "scaling_available_governors", std::move(values),
-               "table", FactStatus::Ok, source);
+               "table", FactStatus::Ok, source.c_str());
     } else {
       add_fact(facts, collector, "scaling_available_governors", nullptr, "table",
-               FactStatus::NotAvailable, source);
+               FactStatus::NotAvailable, source.c_str());
     }
   }
 

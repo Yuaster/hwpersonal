@@ -178,7 +178,13 @@ target_compile_definitions(hwpersonal_core PUBLIC
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     target_compile_options(hwpersonal_core PUBLIC -Wall -Wextra)
 endif()
+if(MSVC)
+    target_compile_options(hwpersonal_core PUBLIC /utf-8)
+endif()
 target_link_libraries(hwpersonal_core PUBLIC nlohmann_json::nlohmann_json)
+if(WIN32)
+    target_link_libraries(hwpersonal_core PUBLIC PowrProf)
+endif()
 
 # Default entry remains the standard Linux/POSIX main; Windows uses the
 # Unicode-aware CLI entry under src/cli/cli_windows.cpp.
