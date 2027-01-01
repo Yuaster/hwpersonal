@@ -1,9 +1,10 @@
 # Cross-compilation toolchain file for AArch64 Linux.
-# Usage:
+# Usage with vcpkg (main toolchain plus this chainload toolchain):
 #   cmake -S . -B build/aarch64 -G Ninja \
-#     -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/aarch64-linux-gnu.cmake \
+#     -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
 #     -DVCPKG_CHAINLOAD_TOOLCHAIN_FILE=cmake/toolchains/aarch64-linux-gnu.cmake \
 #     -DVCPKG_TARGET_TRIPLET=arm64-linux
+# For a native AArch64 Linux build, configure normally without this file.
 # Requires aarch64-linux-gnu-gcc/g++ and a vcpkg arm64-linux install.
 
 set(CMAKE_SYSTEM_NAME Linux)

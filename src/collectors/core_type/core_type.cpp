@@ -19,11 +19,13 @@ FactList CoreTypeCollector::run(const CollectionConfig& config) const {
   const auto online = platform::online_cpus();
   const auto sets = platform::read_core_type_cpu_sets();
   const bool hybrid = sets.hybrid;
+  const std::string hybrid_source =
+      sets.source.empty() ? "sysfs:/sys/devices/cpu_core/cpus" : sets.source;
 
   if (config.enabled("core_type", "core_types")) {
     if (!online.empty()) {
       add_fact(facts, "core_type", "core_types", hybrid ? "hybrid" : "homogeneous", "enum",
-               FactStatus::Ok, hybrid ? "sysfs:/sys/devices/cpu_core/cpus"
+               FactStatus::Ok, hybrid ? hybrid_source
                                       : "sysfs:/sys/devices/system/cpu/cpu*/topology");
     } else {
       add_fact(facts, "core_type", "core_types", nullptr, "enum", FactStatus::NotAvailable,
@@ -41,7 +43,7 @@ FactList CoreTypeCollector::run(const CollectionConfig& config) const {
     }
     if (!lists.empty()) {
       add_fact(facts, "core_type", "core_type_cpu_lists", std::move(lists), "table",
-               FactStatus::Ok, hybrid ? "sysfs:/sys/devices/cpu_core/cpus"
+               FactStatus::Ok, hybrid ? hybrid_source
                                       : "sysfs:/sys/devices/system/cpu/online");
     } else {
       add_fact(facts, "core_type", "core_type_cpu_lists", nullptr, "table",

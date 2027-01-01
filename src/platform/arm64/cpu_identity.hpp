@@ -19,4 +19,9 @@ struct ArmCpuIdentity {
 
 ArmCpuIdentity read_cpu_identity(int cpu = 0);
 
+// Pure MIDR decoding and /proc/cpuinfo parsing helpers shared by the runtime
+// probe and unit tests.
+ArmCpuIdentity decode_midr(uint32_t midr);
+bool parse_cpuinfo_midr(const std::string& cpuinfo, int cpu, uint32_t& midr);
+
 }  // namespace hwpersonal::platform::arm64

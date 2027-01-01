@@ -31,6 +31,17 @@ int main() {
       result.traits.data.empty()) {
     return 3;
   }
+  auto has_ok_metric = [&](const std::string& collector) {
+    const std::string prefix = collector + ".";
+    for (const auto& fact : fact_result.snapshot.facts.facts) {
+      if (fact.path.compare(0, prefix.size(), prefix) == 0 &&
+          fact.path != prefix + "sample_window_ms" &&
+          fact.status == hwpersonal::FactStatus::Ok) {
+        return true;
+      }
+    }
+    return false;
+  };
   const char* required_traits[] = {
       "cpu_virtualization_runtime",
       "cpu_quota_runtime",
@@ -48,6 +59,13 @@ int main() {
       "memory_performance_runtime",
   };
   for (const char* key : required_traits) {
+    // PSI-backed memory pressure may be unavailable on a host (for example
+    // AArch64 kernels booted without PSI); only that optional trait is
+    // allowed to be absent when the collector produced no usable facts.
+    const std::string name(key);
+    if (name == "memory_pressure_runtime" && !has_ok_metric(name)) {
+      continue;
+    }
     if (!result.traits.data.contains(key)) {
       return 4;
     }

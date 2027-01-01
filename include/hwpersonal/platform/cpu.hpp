@@ -63,6 +63,7 @@ struct CoreTypeCpuSets {
   std::vector<int> performance;
   std::vector<int> efficiency;
   bool hybrid = false;
+  std::string source;
 };
 
 std::vector<int> online_cpus();

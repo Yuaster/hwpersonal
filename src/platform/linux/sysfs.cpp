@@ -23,8 +23,10 @@
 
 #include "platform/linux/sysfs.hpp"
 
+#if defined(__x86_64__) || defined(__i386__)
 #include "platform/x86/cpuid_cache.hpp"
 #include "platform/x86/cpuid_topology.hpp"
+#endif
 
 #include <unistd.h>
 
@@ -38,6 +40,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <tuple>
 
 namespace hwpersonal::platform::linux {
 namespace fs = std::filesystem;
@@ -457,6 +460,7 @@ std::vector<CpuTopologyEntry> read_cpu_topology() {
     entries.push_back(std::move(entry));
   }
 
+#if defined(__x86_64__) || defined(__i386__)
   // Topology fallback adapted from hwloc topology-x86.c: fill missing CPUs
   // individually (not only when sysfs provides no entries at all) by binding
   // to each missing CPU and reading CPUID extended topology leaves.
@@ -506,6 +510,39 @@ std::vector<CpuTopologyEntry> read_cpu_topology() {
       entry.siblings.erase(std::unique(entry.siblings.begin(), entry.siblings.end()),
                            entry.siblings.end());
     }
+  }
+#endif
+
+  // Some firmware/sysfs combinations omit core_id even though the sibling
+  // mask is available. Derive a stable core key per sibling group, avoiding
+  // collisions with real core_id values in the same package/die.
+  std::map<std::pair<int, int>, std::set<int>> used_cores;
+  for (const auto& entry : entries) {
+    if (entry.core >= 0) {
+      used_cores[{entry.package, entry.die}].insert(entry.core);
+    }
+  }
+  std::map<std::tuple<int, int, std::vector<int>>, int> synthetic_cores;
+  for (auto& entry : entries) {
+    if (entry.core >= 0) {
+      continue;
+    }
+    const auto key = std::make_tuple(entry.package, entry.die, entry.siblings);
+    if (const auto existing = synthetic_cores.find(key);
+        existing != synthetic_cores.end()) {
+      entry.core = existing->second;
+      continue;
+    }
+    auto& used = used_cores[{entry.package, entry.die}];
+    int candidate = entry.siblings.empty()
+                        ? entry.cpu
+                        : *std::min_element(entry.siblings.begin(), entry.siblings.end());
+    while (used.find(candidate) != used.end()) {
+      ++candidate;
+    }
+    used.insert(candidate);
+    synthetic_cores.emplace(key, candidate);
+    entry.core = candidate;
   }
 
   // Fill package/die/cluster CPU sets for CPUs whose sysfs group masks were
@@ -650,6 +687,7 @@ std::vector<CacheInstance> read_cache_instances() {
     }
   }
 
+#if defined(__x86_64__) || defined(__i386__)
   // CPUID cache fallback adapted from hwloc topology-x86.c. Merge it with
   // sysfs results at cache level/type granularity so that partially exposed
   // sysfs caches (for example missing L3) can still be completed.
@@ -706,6 +744,7 @@ std::vector<CacheInstance> read_cache_instances() {
     }
     known_cache_types.insert(cache_type_key);
   }
+#endif
 
   std::sort(instances.begin(), instances.end(),
             [](const CacheInstance& a, const CacheInstance& b) {
@@ -767,10 +806,18 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
   result.efficiency = atom;
   append_unique(result.efficiency, lowpower);
   result.hybrid = !result.performance.empty() && !result.efficiency.empty();
+  if (result.hybrid) {
+    result.source =
+        "sysfs:/sys/devices/cpu_core/cpus,sysfs:/sys/devices/cpu_atom/cpus";
+    if (!lowpower.empty()) {
+      result.source += ",sysfs:/sys/devices/cpu_lowpower/cpus";
+    }
+  }
 
   if (!result.hybrid) {
     const auto online = online_cpus();
 
+#if defined(__x86_64__) || defined(__i386__)
     // hwloc topology-x86.c look_cpukinds_intel()/look_cpukinds_amd():
     // CPUID.1AH / CPUID.80000026H hybrid core-type fallback.
     for (const auto& cpuid_type : platform::x86::read_cpuid_hybrid_core_types(online)) {
@@ -784,7 +831,10 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
     if (!result.hybrid) {
       result.performance.clear();
       result.efficiency.clear();
+    } else {
+      result.source = "cpuid:leaf_1ah,cpuid:leaf_80000026h";
     }
+#endif
 
     if (!result.hybrid) {
       // hwloc look_sysfscpukinds_by_freq() / look_sysfscpukinds_by_midr_regs()
@@ -796,70 +846,80 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
       std::map<uint64_t, std::vector<int>> by_midr;
 
       for (int cpu : online) {
-      const std::string prefix = "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/";
-      if (const auto capacity = read_integer_file(prefix + "cpu_capacity")) {
-        if (*capacity > 0) {
-          by_capacity[*capacity].push_back(cpu);
+        const std::string prefix =
+            "/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/";
+        if (const auto capacity = read_integer_file(prefix + "cpu_capacity")) {
+          if (*capacity > 0) {
+            by_capacity[*capacity].push_back(cpu);
+          }
+        }
+        if (const auto max_frequency = read_cpu_max_frequency_khz(cpu)) {
+          if (*max_frequency > 0) {
+            by_max_frequency[*max_frequency].push_back(cpu);
+          }
+        }
+        if (const auto base_frequency = read_cpu_base_frequency_mhz(cpu)) {
+          if (*base_frequency > 0) {
+            by_base_frequency[*base_frequency].push_back(cpu);
+          }
+        }
+        if (const auto midr = read_hex_file(prefix + "regs/identification/midr_el1")) {
+          if (*midr != 0) {
+            // Group by implementer and part number; architecture, variant and
+            // revision bits must not split the same core type across clusters.
+            by_midr[*midr & UINT32_C(0xFF00FFF0)].push_back(cpu);
+          }
         }
       }
-      if (const auto max_frequency = read_cpu_max_frequency_khz(cpu)) {
-        if (*max_frequency > 0) {
-          by_max_frequency[*max_frequency].push_back(cpu);
-        }
-      }
-      if (const auto base_frequency = read_cpu_base_frequency_mhz(cpu)) {
-        if (*base_frequency > 0) {
-          by_base_frequency[*base_frequency].push_back(cpu);
-        }
-      }
-      if (const auto midr = read_hex_file(prefix + "regs/identification/midr_el1")) {
-        if (*midr != 0) {
-          by_midr[*midr].push_back(cpu);
-        }
-      }
-    }
 
-    auto apply_groups = [&](const auto& groups) -> bool {
-      if (groups.size() < 2) {
-        return false;
-      }
-      auto highest = std::prev(groups.end());
-      result.performance = highest->second;
-      result.efficiency.clear();
-      for (auto it = groups.begin(); it != highest; ++it) {
-        append_unique(result.efficiency, it->second);
-      }
-      result.hybrid = !result.performance.empty() && !result.efficiency.empty();
-      return result.hybrid;
-    };
+      auto apply_groups = [&](const auto& groups, const char* source) -> bool {
+        if (groups.size() < 2) {
+          return false;
+        }
+        auto highest = std::prev(groups.end());
+        result.performance = highest->second;
+        result.efficiency.clear();
+        for (auto it = groups.begin(); it != highest; ++it) {
+          append_unique(result.efficiency, it->second);
+        }
+        result.hybrid = !result.performance.empty() && !result.efficiency.empty();
+        if (result.hybrid) {
+          result.source = source;
+        }
+        return result.hybrid;
+      };
 
-    // Capacity is the most reliable generic signal (ARM big.LITTLE and
-    // x86 hybrid CPUs).
-    if (apply_groups(by_capacity)) {
-      // classified
-    } else if (apply_groups(by_base_frequency)) {
-      // classified
-    } else if (by_max_frequency.size() >= 2) {
-      // hwloc ignores small turbo-max differences up to 10% when base
-      // frequency is unavailable.
-      const long long min_frequency = by_max_frequency.begin()->first;
-      const long long max_frequency = by_max_frequency.rbegin()->first;
-      if (min_frequency > 0 && (max_frequency - min_frequency) * 100 >= min_frequency * 10) {
-        apply_groups(by_max_frequency);
+      // Capacity is the most reliable generic signal (ARM big.LITTLE and
+      // x86 hybrid CPUs).
+      if (apply_groups(
+              by_capacity,
+              "sysfs:/sys/devices/system/cpu/cpu*/cpu_capacity")) {
+        // classified
+      } else if (apply_groups(
+                     by_base_frequency,
+                     "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/base_frequency,"
+                     "acpi_cppc/nominal_freq")) {
+        // classified
+      } else if (by_max_frequency.size() >= 2) {
+        // hwloc ignores small turbo-max differences up to 10% when base
+        // frequency is unavailable.
+        const long long min_frequency = by_max_frequency.begin()->first;
+        const long long max_frequency = by_max_frequency.rbegin()->first;
+        if (min_frequency > 0 &&
+            (max_frequency - min_frequency) * 100 >= min_frequency * 10) {
+          apply_groups(
+              by_max_frequency,
+              "sysfs:/sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq");
+        }
       }
-    }
 
-    if (!result.hybrid && by_midr.size() >= 2) {
-      // Last-resort ARM MIDR grouping when capacity/frequency attributes are
-      // unavailable; MIDR part values identify distinct core types.
-      auto highest = std::prev(by_midr.end());
-      result.performance = highest->second;
-      result.efficiency.clear();
-      for (auto it = by_midr.begin(); it != highest; ++it) {
-        append_unique(result.efficiency, it->second);
+      if (!result.hybrid && by_midr.size() >= 2) {
+        // Last-resort ARM MIDR grouping when capacity/frequency attributes are
+        // unavailable; MIDR part values identify distinct core types.
+        apply_groups(
+            by_midr,
+            "sysfs:/sys/devices/system/cpu/cpu*/regs/identification/midr_el1");
       }
-      result.hybrid = !result.performance.empty() && !result.efficiency.empty();
-    }
     }
   }
 

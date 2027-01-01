@@ -9,7 +9,7 @@ C++ 实现的 CPU、本地块设备与内存硬件信息采集项目。目标是
 ### 1.1 当前目标
 
 - 语言与构建：C++20，CMake（`CMakePresets.json` 提供 `vcpkg-debug`/`vcpkg-release` presets）。
-- 目标平台：Linux，优先 `x86_64`（当前 WSL Ubuntu 验证），同步提供 `AArch64` 条件实现。
+- 目标平台：Linux，支持 `x86_64` 与 `AArch64`；已在 WSL Ubuntu x86_64 和真实 Kunpeng 920 AArch64 服务器上完成构建与测试。
 - 采集对象：CPU、本地块设备与内存拓扑/设备静态硬件指标，以及 CPU 调度、cgroup、NUMA、磁盘 IO/文件系统空间、内存容量/压力/虚拟内存/带宽延迟相关运行时动态指标；不包含 GPU。
 - 实现方式：collector 直接访问 Linux `sysfs`/`procfs`、系统调用、`uname`，以及架构相关的 `CPUID`/`XGETBV`、`auxv`/`prctl`；不依赖硬件采集项目，仅使用通用 JSON 库 `nlohmann/json`。
 - 输出：每个 fact 保留 `value`、`unit`、`status`、`scope`、`source` 和 `observed_at`，便于后续归一化、合并和 traits 聚合。
@@ -78,7 +78,7 @@ collector 按**硬件信息部位**划分，一个硬件信息部分对应一个
 | `cache_l2` | L2 容量/ways/sets/line_bytes/共享 CPU 列表/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `size_bytes`、`ways`、`sets`、`line_bytes`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_l3` | L3 总量、实例数、每 slice 容量、ways/sets/line_bytes/共享/id/inclusive | `sysfs` `cpu*/cache/index*` + CPUID inclusive | `total_size_bytes`、`instance_count`、`size_bytes_per_slice`、`ways`、`sets`、`line_bytes`、`shared_cpu_list`、`cache_id`、`inclusive` |
 | `cache_other` | 缓存行大小 | `sysfs` `coherency_line_size` | `line_bytes` |
-| `tlb` | 静态 TLB 结构：level/type/page size/ways/sets/entries/fully associative/shared logical processors | x86 CPUID leaf `0x18` deterministic TLB parameters, leaf `0x02` legacy descriptors (`google/cpu_features GetX86CacheInfo()` 适配) | `tlb_entries` |
+| `tlb` | 静态 TLB 结构：level/type/page size/ways/sets/entries/fully associative/shared logical processors | x86 CPUID leaf `0x18` deterministic TLB parameters, leaf `0x02` legacy descriptors (`google/cpu_features GetX86CacheInfo()` 适配)；AArch64 无标准 CPUID/sysfs 接口，输出 `unsupported` | `tlb_entries` |
 | `isa_x86` | 完整 x86 静态 flags（`cpu_features` 的 `X86Features` + 项目已有 VMX/SVM/SMEP/SMAP）；不支持平台仅输出单个 `unsupported` 标记 | CPUID + XGETBV（OS 状态位门控）；AMD/Hygon 额外 CPUID 叶子；`HasSecondFMA` 品牌字符串判断 | 见 `config/collectors.json` |
 | `isa_arm` | 完整 AArch64 HWCAP/HWCAP2 静态 flags，以及 SVE/SME VL；不支持平台仅输出单个 `unsupported` 标记 | `auxv` HWCAP/HWCAP2、`/proc/cpuinfo` Features fallback、`prctl(PR_SVE_GET_VL)`、`prctl(PR_SME_GET_VL)`；MIDR 白名单补 FP16/RDM | 见 `config/collectors.json` |
 | `disk_devices` | 块设备数量、设备明细（身份、容量、块大小、队列、写缓存、discard、PCIe/NUMA、分区/backing devices）、设备映射 | `/sys/block`、`/sys/class/block`、`/sys/block/*/queue/*`、`/sys/bus/pci/devices`、NVMe sysfs | `device_count`、`devices`、`device_mapping` |
@@ -603,7 +603,16 @@ cmake --build --preset vcpkg-debug
 ctest --preset vcpkg-debug --output-on-failure
 ```
 
-AArch64 交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cmake`，需要安装 `aarch64-linux-gnu-gcc/g++` 和对应 vcpkg triplet；当前 WSL 尚未安装该交叉编译器，因此 AArch64 目标目前只做了代码路径与工具链准备，未在本机完成真实编译运行验证。
+AArch64 原生构建已在实际服务器上验证（HiSilicon Kunpeng 920，64 个逻辑 CPU，2 个 NUMA 节点，openEuler 22.03，GCC 10.3.1，CMake 3.22）：
+
+```bash
+cmake -S . -B build/aarch64 -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH=/path/to/nlohmann_json_prefix
+cmake --build build/aarch64 -j
+ctest --test-dir build/aarch64 --output-on-failure
+```
+
+有 vcpkg 的环境也可直接使用 `cmake --preset vcpkg-release` 进行原生 AArch64 构建。交叉编译工具链文件位于 `cmake/toolchains/aarch64-linux-gnu.cmake`，需要安装 `aarch64-linux-gnu-gcc/g++` 和 vcpkg `arm64-linux` triplet；主工具链应使用 vcpkg，并将该文件作为 `VCPKG_CHAINLOAD_TOOLCHAIN_FILE` 传入，文件头部注释给出了完整命令。当前 WSL 未安装交叉编译器，本地未执行交叉编译；原生 AArch64 编译与运行已在上述服务器验证。
 
 #### 5.1.1 Windows 构建
 
@@ -725,6 +734,8 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - 当前架构对应的 ISA collector 一个测试（x86_64 为 `collector_isa_x86`，AArch64 为 `collector_isa_arm`）；
 - `collector_all`：通过 CLI/调度总线运行全部 collector 并输出完整 JSON；
 - x86_64 下的 `platform_fallback`：校验 CPUID 缓存、拓扑、混合核心类型回退函数能正常返回；
+- `arm64_identity`：校验 AArch64 MIDR 解码与 `/proc/cpuinfo` 按 CPU 解析；
+- `arm64_platform`（仅 AArch64）：校验 AArch64 ISA 能力、MIDR、向量寄存器、运行时能力、拓扑与缓存平台接口；
 - `fact_dispatch_bus`：校验配置布尔值调度、禁用指标/collector 跳过、内部 `FactLayer` 与 JSON 输出一致、校验错误、未知 collector 错误；
 - `config_parse`：校验配置类型/未知顶层键错误、CPU list / cpumask / size 解析；
 - `registry_consistency`：校验注册表名称和 metric 元数据名称非空唯一，默认配置与统一 metric 清单一致，并拒绝未知 collector 和未知 metric；
@@ -741,7 +752,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - `topology_dispatch_bus`：校验静态 facts 到 Machine/Package/Die/Cluster/Core/PU/Cache/NUMANode 拓扑树的投影、JSON 输出及缺失 facts 错误；
 - `topology`：校验 CLI topology 命令输出拓扑树。
 
-当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）已通过 `ctest --preset vcpkg-release`，共 37 个测试。实测输出示例：
+当前 WSL x86_64 环境（GCC 15.2.0 + CMake 4.2.3）和真实 AArch64 环境（HiSilicon Kunpeng 920，openEuler 22.03，GCC 10.3.1 + CMake 3.22）均已通过全部 38 个 CTest 测试。WSL x86_64 实测输出示例：
 
 - `cpu_arch`：`x86_64`、64 bit、little endian；
 - `cpu_cores`：3 个物理核、6 个逻辑 CPU；
@@ -881,16 +892,15 @@ Configuration files live in `config/`. See `config/README.md` for field descript
 - 已提供 `src/core/merge/`、`src/core/normalize/`、`src/core/validate/`、`src/traits/`、`src/topology/` 基础实现和 `schema/facts.schema.json`、`schema/metrics.schema.json`、`schema/traits.schema.json`、`schema/runtime_traits.schema.json`、`schema/complete_traits.schema.json`、`schema/topology.schema.json`；
 - CPU、本地磁盘与内存的静态/动态 collector、traits、配置、拓扑投影和性能微基准已统一在 `src/collectors/` 与 `src/traits/` 下按硬件部位组织；独立缓存动态层和 GPU/NPU 加速器层为后续扩展；
 - CMake 构建通过并启用 `-Wall -Wextra`，不依赖硬件采集项目；
-- 当前 WSL x86_64 环境 CTest 34 项全部通过；
-- AArch64 已提供交叉工具链文件，但本机缺少 `aarch64-linux-gnu-g++`，尚未完成真实 AArch64 编译/运行验证；
-- 当前实现已提交至 Git。
+- 当前 WSL x86_64 环境 CTest 38 项全部通过；
+- AArch64 原生构建与 CTest 38 项已在真实 Kunpeng 920 服务器上通过，验证了 `isa_arm`、MIDR/微架构、拓扑（2 Package / 16 Cluster / 64 Core / 64 PU）、L1D/L2/L3、NUMA（2 节点）、SMBIOS 内存与磁盘采集；AArch64 下 TLB 明确输出 `unsupported`，PSI 不可用时相关动态指标输出 `n/a` 且 traits 正常省略。
 
 后续建议顺序：
 
-1. 准备 AArch64 原生/交叉环境，验证 `isa_arm`、拓扑、缓存、NUMA 与内存采集；
-2. 在真实裸机/服务器上验证 SMBIOS DIMM、HMAT access attributes、memory-side cache、CXL NUMA 节点与 NUMA local/remote 实测；
+1. 在异构大小核 AArch64 设备上验证 `core_type` 的 capacity/MIDR 分类与主频差异场景；
+2. 在真实裸机/服务器上验证 HMAT access attributes、memory-side cache、CXL NUMA 节点与 NUMA local/remote 实测；
 3. 在 Docker/远程服务器环境重新采集完整硬件 facts/runtime/traits 和拓扑结果；
-4. 补充缓存容量/共享域一致性检查、异构核与频率场景的测试数据。
+4. 补充缓存容量/共享域一致性检查及其他 ARM64 厂商平台（Ampere、Neoverse 等）的测试数据。
 
 ## 8. 许可证
 

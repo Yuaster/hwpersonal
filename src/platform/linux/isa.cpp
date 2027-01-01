@@ -119,9 +119,8 @@ VectorRegistersInfo read_vector_registers() {
       register_class(avx512, avx512 ? (x86_64 ? 32 : 8) : 0, 512);
   info.registers["opmask"] = register_class(avx512, 8, 64);
 #elif defined(__aarch64__)
-  const auto identity = arm64::read_cpu_identity();
   const auto isa = arm64::read_isa_info();
-  info.available = identity.supported;
+  info.available = isa.supported;
   info.source = "auxv:AT_HWCAP/AT_HWCAP2,prctl";
   const bool neon = flag_enabled(isa.flags, "asimd") || flag_enabled(isa.flags, "fp");
   const bool sve = (flag_enabled(isa.flags, "sve") || flag_enabled(isa.flags, "sve2")) &&

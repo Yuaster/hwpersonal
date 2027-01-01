@@ -20,10 +20,15 @@ FactList TlbCollector::run(const CollectionConfig& config) const {
   if (!config.enabled("tlb", "tlb_entries")) return facts;
 
   const auto entries = platform::read_tlb_entries();
-  const char* default_source = "cpuid:leaf_18,cpuid:leaf_2";
+  const auto architecture = platform::read_os_architecture();
+  const bool x86 = architecture.name == "x86_64" || architecture.name == "i686" ||
+                   architecture.name == "x86";
+  const std::string default_source =
+      x86 ? "cpuid:leaf_18,cpuid:leaf_2" : "platform:" + architecture.name;
   if (entries.empty()) {
     add_fact(facts, "tlb", "tlb_entries", nullptr, "table",
-             FactStatus::NotAvailable, default_source);
+             x86 ? FactStatus::NotAvailable : FactStatus::Unsupported,
+             default_source.c_str());
     return facts;
   }
 

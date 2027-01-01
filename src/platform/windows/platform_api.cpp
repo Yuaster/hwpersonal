@@ -505,6 +505,8 @@ CoreTypeCpuSets read_core_type_cpu_sets() {
   if (!sets.hybrid) {
     sets.performance.clear();
     sets.efficiency.clear();
+  } else {
+    sets.source = "cpuid:leaf_1ah,cpuid:leaf_80000026h";
   }
 #endif
   return sets;

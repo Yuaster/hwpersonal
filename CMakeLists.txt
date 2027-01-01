@@ -1,10 +1,12 @@
 cmake_minimum_required(VERSION 3.16)
 
-project(hwpersonal VERSION 0.1.0 LANGUAGES CXX)
+project(hwpersonal VERSION 0.1.1 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+string(TOLOWER "${CMAKE_SYSTEM_PROCESSOR}" HWPERSONAL_SYSTEM_PROCESSOR_LOWER)
 
 find_package(nlohmann_json CONFIG REQUIRED)
 
@@ -119,9 +121,22 @@ set(HWPERSONAL_TRAIT_SOURCES
     src/traits/combined_cpu/combined_cpu.cpp
 )
 
+set(HWPERSONAL_ARCH_X86_SOURCES
+    src/platform/x86/cpuid.cpp
+    src/platform/x86/cpuid_cache.cpp
+    src/platform/x86/cpuid_tlb.cpp
+    src/platform/x86/cpuid_topology.cpp
+    src/platform/x86/cpu_identity.cpp
+)
+
+set(HWPERSONAL_ARCH_ARM64_SOURCES
+    src/platform/arm64/hwcap.cpp
+)
+
 set(HWPERSONAL_PLATFORM_SOURCES
     src/platform/common/runtime_sample_cache.cpp
     src/platform/common/smbios.cpp
+    src/platform/arm64/cpu_identity.cpp
 )
 
 if(WIN32)
@@ -129,6 +144,11 @@ if(WIN32)
         src/platform/windows/platform_api.cpp
         src/platform/windows/isa.cpp
     )
+    if(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(x86_64|amd64|x86|i[3-6]86)$")
+        list(APPEND HWPERSONAL_PLATFORM_SOURCES ${HWPERSONAL_ARCH_X86_SOURCES})
+    else()
+        message(FATAL_ERROR "Unsupported Windows architecture: ${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
 elseif(UNIX AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
     list(APPEND HWPERSONAL_PLATFORM_SOURCES
         src/platform/linux/sysfs.cpp
@@ -144,19 +164,16 @@ elseif(UNIX AND CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/platform/linux/platform_api.cpp
         src/platform/linux/isa.cpp
     )
+    if(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(x86_64|amd64|x86|i[3-6]86)$")
+        list(APPEND HWPERSONAL_PLATFORM_SOURCES ${HWPERSONAL_ARCH_X86_SOURCES})
+    elseif(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(aarch64|arm64)$")
+        list(APPEND HWPERSONAL_PLATFORM_SOURCES ${HWPERSONAL_ARCH_ARM64_SOURCES})
+    else()
+        message(FATAL_ERROR "Unsupported Linux architecture: ${CMAKE_SYSTEM_PROCESSOR}")
+    endif()
 else()
     message(FATAL_ERROR "Unsupported platform: implement hwpersonal::platform API under src/platform/<platform>/")
 endif()
-
-list(APPEND HWPERSONAL_PLATFORM_SOURCES
-    src/platform/x86/cpuid.cpp
-    src/platform/x86/cpuid_cache.cpp
-    src/platform/x86/cpuid_tlb.cpp
-    src/platform/x86/cpuid_topology.cpp
-    src/platform/x86/cpu_identity.cpp
-    src/platform/arm64/hwcap.cpp
-    src/platform/arm64/cpu_identity.cpp
-)
 
 set(HWPERSONAL_SOURCES
     ${HWPERSONAL_CORE_SOURCES}
@@ -224,9 +241,9 @@ set(HWPERSONAL_TEST_COLLECTORS
     memory_devices
 )
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+if(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(x86_64|amd64|x86|i[3-6]86)$")
     list(APPEND HWPERSONAL_TEST_COLLECTORS isa_x86)
-elseif(CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64|ARM64)$")
+elseif(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(aarch64|arm64)$")
     list(APPEND HWPERSONAL_TEST_COLLECTORS isa_arm)
 endif()
 
@@ -239,11 +256,19 @@ function(hwpersonal_add_unit_test name source)
     )
 endfunction()
 
-if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+if(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(x86_64|amd64|x86|i[3-6]86)$")
     hwpersonal_add_unit_test(platform_fallback tests/unit/platform_fallback_test.cpp)
     target_include_directories(hwpersonal_platform_fallback_test PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/src
     )
+endif()
+
+hwpersonal_add_unit_test(arm64_identity tests/unit/arm64_identity_test.cpp)
+target_include_directories(hwpersonal_arm64_identity_test PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+if(HWPERSONAL_SYSTEM_PROCESSOR_LOWER MATCHES "^(aarch64|arm64)$")
+    hwpersonal_add_unit_test(arm64_platform tests/unit/arm64_platform_test.cpp)
 endif()
 
 hwpersonal_add_unit_test(memory_platform tests/unit/memory_platform_test.cpp)

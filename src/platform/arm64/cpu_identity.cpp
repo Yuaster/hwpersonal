@@ -16,17 +16,14 @@
 
 #include "platform/arm64/cpu_identity.hpp"
 
-#if defined(__aarch64__)
 #include <cstdlib>
 #include <fstream>
 #include <sstream>
 #include <string>
-#endif
+#include <utility>
 
 namespace hwpersonal::platform::arm64 {
 namespace {
-
-#if defined(__aarch64__)
 
 constexpr uint32_t kMidrImplementerMask = UINT32_C(0xFF000000);
 constexpr uint32_t kMidrVariantMask = UINT32_C(0x00F00000);
@@ -411,28 +408,115 @@ std::string trim(const std::string& text) {
   return text.substr(first, last - first + 1);
 }
 
-bool read_midr_from_proc(uint32_t& midr) {
+#if defined(__aarch64__)
+bool read_midr_from_proc(int cpu, uint32_t& midr) {
   std::ifstream in("/proc/cpuinfo");
   if (!in) {
     return false;
   }
+  std::ostringstream buffer;
+  buffer << in.rdbuf();
+  return parse_cpuinfo_midr(buffer.str(), cpu, midr);
+}
+#endif
+
+}  // namespace
+
+ArmCpuIdentity decode_midr(uint32_t midr) {
+  ArmCpuIdentity identity;
+  if (midr == 0) {
+    return identity;
+  }
+  identity.supported = true;
+  identity.midr = midr;
+  identity.implementer = static_cast<int>((midr & kMidrImplementerMask) >> 24);
+  identity.variant = static_cast<int>((midr & kMidrVariantMask) >> 20);
+  identity.part = static_cast<int>((midr & kMidrPartMask) >> 4);
+  identity.revision = static_cast<int>(midr & kMidrRevisionMask);
+  decode_vendor_uarch(midr, identity.vendor, identity.microarchitecture);
+  return identity;
+}
+
+bool parse_cpuinfo_midr(const std::string& cpuinfo, int cpu, uint32_t& midr) {
+  if (cpu < 0) {
+    return false;
+  }
+  std::istringstream in(cpuinfo);
   std::string line;
+  int current_cpu = -1;
+  bool have_current = false;
   uint32_t implementer = 0;
   uint32_t variant = 0;
   uint32_t part = 0;
   uint32_t revision = 0;
   bool have_implementer = false;
   bool have_part = false;
+  int architecture = -1;
+  bool have_architecture = false;
+
+  auto reset = [&]() {
+    current_cpu = -1;
+    have_current = false;
+    implementer = 0;
+    variant = 0;
+    part = 0;
+    revision = 0;
+    have_implementer = false;
+    have_part = false;
+    architecture = -1;
+    have_architecture = false;
+  };
+  auto finish = [&]() -> bool {
+    if (have_current && current_cpu == cpu && have_implementer && have_part &&
+        (!have_architecture || architecture == 8)) {
+      // AArch64 MIDR_EL1.Architecture occupies bits [19:16] and is 0xF for
+      // ARMv8; /proc/cpuinfo reports it separately as "CPU architecture: 8".
+      midr = (implementer << 24) | (variant << 20) | (UINT32_C(0xF) << 16) |
+             (part << 4) | (revision & 0xfU);
+      return true;
+    }
+    reset();
+    return false;
+  };
+
   while (std::getline(in, line)) {
+    if (trim(line).empty()) {
+      if (finish()) {
+        return true;
+      }
+      continue;
+    }
     const auto colon = line.find(':');
     if (colon == std::string::npos) {
       continue;
     }
     const std::string key = trim(line.substr(0, colon));
     const std::string value = trim(line.substr(colon + 1));
+    if (key == "processor") {
+      if (finish()) {
+        return true;
+      }
+      char* end = nullptr;
+      const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+      if (end != value.c_str() && end != nullptr && *end == '\0') {
+        current_cpu = static_cast<int>(parsed);
+        have_current = true;
+      }
+      continue;
+    }
+    if (!have_current) {
+      continue;
+    }
     if (key == "CPU implementer") {
       implementer = parse_hex(value);
       have_implementer = true;
+    } else if (key == "CPU architecture") {
+      char* end = nullptr;
+      const unsigned long parsed = std::strtoul(value.c_str(), &end, 10);
+      have_architecture = true;
+      architecture = (end != value.c_str() && end != nullptr && *end == '\0')
+                         ? static_cast<int>(parsed)
+                         : -1;
     } else if (key == "CPU variant") {
       variant = parse_hex(value);
     } else if (key == "CPU part") {
@@ -441,25 +525,15 @@ bool read_midr_from_proc(uint32_t& midr) {
     } else if (key == "CPU revision") {
       revision = parse_hex(value);
     }
-    if (have_implementer && have_part) {
-      midr = (implementer << 24) | (variant << 20) | (part << 4) | (revision & 0xfU);
-      return true;
-    }
   }
-  return false;
+  return finish();
 }
 
-#endif
-
-}  // namespace
-
 ArmCpuIdentity read_cpu_identity(int cpu) {
-  (void)cpu;
   ArmCpuIdentity identity;
 #if defined(__aarch64__)
-  identity.supported = true;
   uint32_t midr = 0;
-  bool have_midr = false;
+  std::string source;
 
   const std::string sysfs_path =
       "/sys/devices/system/cpu/cpu" + std::to_string(cpu) +
@@ -468,24 +542,23 @@ ArmCpuIdentity read_cpu_identity(int cpu) {
   std::string text;
   if (sysfs >> text) {
     midr = parse_hex(text);
-    have_midr = midr != 0;
-    identity.source = "sysfs:" + sysfs_path;
-  }
-  if (!have_midr && cpu == 0) {
-    if (read_midr_from_proc(midr)) {
-      have_midr = true;
-      identity.source = "procfs:/proc/cpuinfo";
+    if (midr != 0) {
+      source = "sysfs:" + sysfs_path;
     }
   }
-
-  if (have_midr) {
-    identity.midr = midr;
-    identity.implementer = static_cast<int>((midr & kMidrImplementerMask) >> 24);
-    identity.variant = static_cast<int>((midr & kMidrVariantMask) >> 20);
-    identity.part = static_cast<int>((midr & kMidrPartMask) >> 4);
-    identity.revision = static_cast<int>(midr & kMidrRevisionMask);
-    decode_vendor_uarch(midr, identity.vendor, identity.microarchitecture);
+  if (midr == 0 && read_midr_from_proc(cpu, midr)) {
+    source = "procfs:/proc/cpuinfo";
   }
+
+  if (midr != 0) {
+    identity = decode_midr(midr);
+    identity.source = std::move(source);
+  } else {
+    identity.supported = true;
+    identity.source = "platform:aarch64";
+  }
+#else
+  (void)cpu;
 #endif
   return identity;
 }

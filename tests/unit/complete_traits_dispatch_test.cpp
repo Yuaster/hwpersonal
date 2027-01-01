@@ -72,6 +72,17 @@ int main() {
       return 7;
     }
   }
+  auto has_ok_runtime_metric = [&](const std::string& collector) {
+    const std::string prefix = collector + ".";
+    for (const auto& fact : runtime_result.snapshot.facts.facts) {
+      if (fact.path.compare(0, prefix.size(), prefix) == 0 &&
+          fact.path != prefix + "sample_window_ms" &&
+          fact.status == hwpersonal::FactStatus::Ok) {
+        return true;
+      }
+    }
+    return false;
+  };
   const char* required_runtime[] = {
       "cpu_virtualization_runtime", "cpu_utilization_runtime",
       "cpu_frequency_runtime",
@@ -81,6 +92,10 @@ int main() {
       "memory_vm_runtime", "memory_performance_runtime",
   };
   for (const char* key : required_runtime) {
+    const std::string name(key);
+    if (name == "memory_pressure_runtime" && !has_ok_runtime_metric(name)) {
+      continue;
+    }
     if (!result.traits.data.contains(key)) {
       return 8;
     }

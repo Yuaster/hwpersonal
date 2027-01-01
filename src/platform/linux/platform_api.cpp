@@ -20,7 +20,9 @@
 #include "platform/linux/runtime.hpp"
 #include "platform/linux/storage.hpp"
 #include "platform/linux/sysfs.hpp"
+#if defined(__x86_64__) || defined(__i386__)
 #include "platform/x86/cpuid_tlb.hpp"
+#endif
 
 namespace hwpersonal::platform {
 
