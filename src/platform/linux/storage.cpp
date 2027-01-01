@@ -14,6 +14,7 @@
  */
 
 #include "platform/linux/storage.hpp"
+#include "platform/linux/runtime.hpp"
 
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -212,26 +213,6 @@ std::optional<int> parse_int(const std::string& value) {
   return static_cast<int>(parsed);
 }
 
-std::optional<std::string> cgroup_dir() {
-  const std::string root = "/sys/fs/cgroup";
-  const auto text = read_text_file("/proc/self/cgroup");
-  if (text) {
-    std::istringstream lines(*text);
-    std::string line;
-    while (std::getline(lines, line)) {
-      if (line.rfind("0::", 0) != 0) continue;
-      const std::string rel = line.substr(3);
-      std::string dir = root;
-      if (!rel.empty() && rel != "/") {
-        dir += (rel.front() == '/') ? rel : "/" + rel;
-      }
-      if (path_exists(dir)) return dir;
-    }
-  }
-  if (path_exists(root)) return root;
-  return std::nullopt;
-}
-
 std::string unescape_mount_field(const std::string& input) {
   std::string out;
   out.reserve(input.size());
@@ -409,58 +390,147 @@ std::map<std::string, DiskIoStats> read_diskstats() {
 }
 
 std::optional<std::map<std::string, CgroupIoStat>> read_cgroup_io_stat() {
-  const auto dir = cgroup_dir();
-  if (!dir) return std::nullopt;
-  const auto text = read_text_file(*dir + "/io.stat");
-  if (!text) return std::nullopt;
-  std::map<std::string, CgroupIoStat> result;
-  std::istringstream lines(*text);
-  std::string line;
-  while (std::getline(lines, line)) {
-    std::istringstream row(line);
-    std::string device;
-    if (!(row >> device)) continue;
-    CgroupIoStat stat;
-    stat.device = device;
-    std::string token;
-    bool any = false;
-    while (row >> token) {
-      const auto eq = token.find('=');
-      if (eq == std::string::npos) continue;
-      const std::string key = token.substr(0, eq);
-      const std::string value_text = token.substr(eq + 1);
-      char* end = nullptr;
-      errno = 0;
-      const long long value = std::strtoll(value_text.c_str(), &end, 10);
-      if (errno != 0 || end == value_text.c_str()) continue;
-      any = true;
-      if (key == "rbytes") stat.rbytes = value;
-      else if (key == "wbytes") stat.wbytes = value;
-      else if (key == "rios") stat.rios = value;
-      else if (key == "wios") stat.wios = value;
-      else if (key == "dbytes") stat.dbytes = value;
-      else if (key == "dios") stat.dios = value;
+  auto parse_v2 = [](const std::string& path)
+      -> std::optional<std::map<std::string, CgroupIoStat>> {
+    const auto text = read_text_file(path);
+    if (!text) return std::nullopt;
+    std::map<std::string, CgroupIoStat> result;
+    std::istringstream lines(*text);
+    std::string line;
+    while (std::getline(lines, line)) {
+      std::istringstream row(line);
+      std::string device;
+      if (!(row >> device)) continue;
+      CgroupIoStat stat;
+      stat.device = device;
+      std::string token;
+      bool any = false;
+      while (row >> token) {
+        const auto eq = token.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = token.substr(0, eq);
+        const std::string value_text = token.substr(eq + 1);
+        char* end = nullptr;
+        errno = 0;
+        const long long value = std::strtoll(value_text.c_str(), &end, 10);
+        if (errno != 0 || end == value_text.c_str()) continue;
+        any = true;
+        if (key == "rbytes") stat.rbytes = value;
+        else if (key == "wbytes") stat.wbytes = value;
+        else if (key == "rios") stat.rios = value;
+        else if (key == "wios") stat.wios = value;
+        else if (key == "dbytes") stat.dbytes = value;
+        else if (key == "dios") stat.dios = value;
+      }
+      if (!any) continue;
+      std::error_code ec;
+      const auto link = fs::canonical("/sys/dev/block/" + device, ec);
+      if (!ec) stat.device_name = link.filename().string();
+      result[device] = std::move(stat);
     }
-    if (!any) continue;
+    if (result.empty()) return std::nullopt;
+    return result;
+  };
+
+  if (const auto dir = cgroup_v2_dir()) {
+    if (const auto result = parse_v2(*dir + "/io.stat")) return result;
+  }
+
+  const auto dir = cgroup_v1_dir("blkio");
+  if (!dir) return std::nullopt;
+  std::map<std::string, CgroupIoStat> result;
+  auto parse_v1 = [&](const char* base_name, bool bytes) {
+    for (const std::string& filename :
+         {std::string(base_name) + "_recursive", std::string(base_name)}) {
+      const auto text = read_text_file(*dir + "/" + filename);
+      if (!text) continue;
+      bool saw_data = false;
+      std::istringstream lines(*text);
+      std::string line;
+      while (std::getline(lines, line)) {
+        std::istringstream row(line);
+        std::string device;
+        std::string operation;
+        long long value = 0;
+        if (!(row >> device >> operation >> value)) continue;
+        if (operation != "Read" && operation != "Write") continue;
+        auto& stat = result[device];
+        stat.device = device;
+        if (bytes) {
+          if (operation == "Read") stat.rbytes = value;
+          else stat.wbytes = value;
+        } else {
+          if (operation == "Read") stat.rios = value;
+          else stat.wios = value;
+        }
+        saw_data = true;
+      }
+      if (saw_data) break;
+    }
+  };
+  parse_v1("blkio.io_service_bytes", true);
+  parse_v1("blkio.io_serviced", false);
+  for (auto& [device, stat] : result) {
     std::error_code ec;
     const auto link = fs::canonical("/sys/dev/block/" + device, ec);
     if (!ec) stat.device_name = link.filename().string();
-    result[device] = std::move(stat);
   }
   if (!result.empty()) return result;
   return std::nullopt;
 }
 
 std::optional<std::string> read_cgroup_io_max() {
-  const auto dir = cgroup_dir();
+  if (const auto dir = cgroup_v2_dir()) {
+    if (const auto text = read_text_file(*dir + "/io.max"); text && !text->empty()) {
+      return text;
+    }
+  }
+  const auto dir = cgroup_v1_dir("blkio");
   if (!dir) return std::nullopt;
-  return read_text_file(*dir + "/io.max");
+  std::map<std::string, std::map<std::string, std::string>> limits;
+  const std::pair<const char*, const char*> files[] = {
+      {"blkio.throttle.read_bps_device", "rbps"},
+      {"blkio.throttle.write_bps_device", "wbps"},
+      {"blkio.throttle.read_iops_device", "riops"},
+      {"blkio.throttle.write_iops_device", "wiops"},
+  };
+  for (const auto& [filename, key] : files) {
+    const auto text = read_text_file(*dir + "/" + filename);
+    if (!text) continue;
+    std::istringstream lines(*text);
+    std::string line;
+    while (std::getline(lines, line)) {
+      std::istringstream row(line);
+      std::string device;
+      std::string value;
+      if (!(row >> device >> value)) continue;
+      limits[device][key] = value;
+    }
+  }
+  if (limits.empty()) return std::nullopt;
+  std::ostringstream out;
+  for (const auto& [device, values] : limits) {
+    out << device;
+    for (const char* key : {"rbps", "wbps", "riops", "wiops"}) {
+      const auto it = values.find(key);
+      if (it != values.end()) out << " " << key << "=" << it->second;
+    }
+    out << "\n";
+  }
+  return out.str();
 }
 
 std::optional<std::string> read_cgroup_io_weight() {
-  const auto dir = cgroup_dir();
+  if (const auto dir = cgroup_v2_dir()) {
+    if (const auto text = read_text_file(*dir + "/io.weight"); text && !text->empty()) {
+      return text;
+    }
+  }
+  const auto dir = cgroup_v1_dir("blkio");
   if (!dir) return std::nullopt;
-  return read_text_file(*dir + "/io.weight");
+  const auto text = read_text_file(*dir + "/blkio.weight");
+  if (!text || text->empty()) return std::nullopt;
+  return "default " + trim(*text) + "\n";
 }
 
 std::optional<DiskPressureSample> read_io_pressure() {

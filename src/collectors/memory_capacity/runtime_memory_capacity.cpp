@@ -3,7 +3,8 @@
  * prometheus/node_exporter collector/meminfo_linux.go (Apache-2.0; see
  * docs/licenses/node-exporter-LICENSE). Cgroup v2 memory file layout and
  * field names follow Linux cgroup v2 and are aligned with google/cadvisor and
- * influxdata/telegraf references.
+ * influxdata/telegraf references; the platform reader falls back to cgroup v1
+ * memory controller files on legacy or hybrid systems.
  */
 
 #include "hwpersonal/runtime_collectors.hpp"

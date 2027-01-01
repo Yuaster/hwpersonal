@@ -8,6 +8,8 @@
  * /proc/meminfo and /proc/pressure/memory field conventions follow
  * prometheus/node_exporter collector/meminfo_linux.go and
  * collector/pressure_linux.go (Apache-2.0; see docs/licenses/node-exporter-LICENSE).
+ * Cgroup memory readers support cgroup v2 first, then fall back to the legacy
+ * cgroup v1 memory controller files when the unified hierarchy is unavailable.
  * SMBIOS memory-device parsing follows the DMTF SMBIOS Type 17 layout and was
  * written in-project (field names also aligned with MIT-licensed smbios-lib).
  */
@@ -151,17 +153,67 @@ std::map<std::string, long long> read_proc_meminfo() {
 
 namespace {
 
-std::optional<long long> read_cgroup_value(const std::string& filename) {
-  const auto dir = cgroup_v2_dir();
-  if (!dir) return std::nullopt;
-  const auto text = read_text_file(*dir + "/" + filename);
+constexpr long long kCgroupV1UnlimitedThreshold = (1LL << 60);
+
+std::optional<long long> read_cgroup_value_in(const std::string& dir,
+                                              const std::string& filename) {
+  const auto text = read_text_file(dir + "/" + filename);
   if (!text || text->empty()) return std::nullopt;
   return parse_ll(trim(*text));
 }
 
-}  // namespace
+std::map<std::string, long long> parse_cgroup_key_values(const std::string& text) {
+  std::map<std::string, long long> values;
+  std::istringstream lines(text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    std::istringstream row(line);
+    std::string key;
+    long long value = 0;
+    if (!(row >> key >> value)) continue;
+    values[key] = value;
+  }
+  return values;
+}
 
-std::optional<CgroupMemoryInfo> read_cgroup_memory() {
+std::map<std::string, long long> parse_cgroup_key_value_file(
+    const std::string& path) {
+  const auto text = read_text_file(path);
+  if (!text) return {};
+  return parse_cgroup_key_values(*text);
+}
+
+std::map<std::string, std::map<std::string, long long>>
+parse_cgroup_memory_numa_stat(const std::string& path, long long value_scale = 1) {
+  std::map<std::string, std::map<std::string, long long>> parsed;
+  const auto text = read_text_file(path);
+  if (!text) return {};
+  std::istringstream lines(*text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    std::istringstream row(line);
+    std::string token;
+    if (!(row >> token)) continue;
+    std::string key = token;
+    if (const auto eq = key.find('='); eq != std::string::npos) {
+      key = key.substr(0, eq);
+    }
+    std::map<std::string, long long> nodes;
+    while (row >> token) {
+      const auto eq = token.find('=');
+      if (eq == std::string::npos) continue;
+      const auto value = parse_ll(token.substr(eq + 1));
+      if (!value) continue;
+      const std::string node = token.substr(0, eq);
+      if (node.empty()) continue;
+      nodes[node] = *value * value_scale;
+    }
+    if (!nodes.empty()) parsed[key] = std::move(nodes);
+  }
+  return parsed;
+}
+
+std::optional<CgroupMemoryInfo> read_cgroup_v2_memory() {
   const auto dir = cgroup_v2_dir();
   if (!dir) return std::nullopt;
   CgroupMemoryInfo info;
@@ -172,11 +224,11 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
       info.max_bytes = *value;
     }
   }
-  info.high_bytes = read_cgroup_value("memory.high");
-  info.low_bytes = read_cgroup_value("memory.low");
-  info.min_bytes = read_cgroup_value("memory.min");
-  info.current_bytes = read_cgroup_value("memory.current");
-  info.swap_high_bytes = read_cgroup_value("memory.swap.high");
+  info.high_bytes = read_cgroup_value_in(*dir, "memory.high");
+  info.low_bytes = read_cgroup_value_in(*dir, "memory.low");
+  info.min_bytes = read_cgroup_value_in(*dir, "memory.min");
+  info.current_bytes = read_cgroup_value_in(*dir, "memory.current");
+  info.swap_high_bytes = read_cgroup_value_in(*dir, "memory.swap.high");
   if (const auto text = read_text_file(*dir + "/memory.swap.max")) {
     if (!text->empty() && *text == "max") {
       info.swap_max_unlimited = true;
@@ -184,7 +236,7 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
       info.swap_max_bytes = *value;
     }
   }
-  info.swap_current_bytes = read_cgroup_value("memory.swap.current");
+  info.swap_current_bytes = read_cgroup_value_in(*dir, "memory.swap.current");
   if (!info.max_bytes && !info.max_unlimited && !info.high_bytes &&
       !info.current_bytes && !info.swap_max_bytes && !info.swap_max_unlimited) {
     return std::nullopt;
@@ -192,53 +244,114 @@ std::optional<CgroupMemoryInfo> read_cgroup_memory() {
   return info;
 }
 
+std::optional<CgroupMemoryInfo> read_cgroup_v1_memory() {
+  const auto dir = cgroup_v1_dir("memory");
+  if (!dir) return std::nullopt;
+  CgroupMemoryInfo info;
+  const auto limit = read_cgroup_value_in(*dir, "memory.limit_in_bytes");
+  if (limit) {
+    if (*limit >= kCgroupV1UnlimitedThreshold) {
+      info.max_unlimited = true;
+    } else {
+      info.max_bytes = *limit;
+    }
+  }
+  const auto soft_limit = read_cgroup_value_in(*dir, "memory.soft_limit_in_bytes");
+  if (soft_limit && *soft_limit < kCgroupV1UnlimitedThreshold) {
+    info.high_bytes = *soft_limit;
+  }
+  info.current_bytes = read_cgroup_value_in(*dir, "memory.usage_in_bytes");
+
+  const auto memsw_limit = read_cgroup_value_in(*dir, "memory.memsw.limit_in_bytes");
+  if (memsw_limit) {
+    if (*memsw_limit >= kCgroupV1UnlimitedThreshold) {
+      info.swap_max_unlimited = true;
+    } else if (limit && *limit < kCgroupV1UnlimitedThreshold &&
+               *memsw_limit >= *limit) {
+      info.swap_max_bytes = *memsw_limit - *limit;
+    } else {
+      info.swap_max_bytes = *memsw_limit;
+    }
+  }
+  if (const auto memsw_usage =
+          read_cgroup_value_in(*dir, "memory.memsw.usage_in_bytes");
+      memsw_usage && info.current_bytes && *memsw_usage >= *info.current_bytes) {
+    info.swap_current_bytes = *memsw_usage - *info.current_bytes;
+  }
+
+  if (!info.max_bytes && !info.max_unlimited && !info.high_bytes &&
+      !info.current_bytes && !info.swap_max_bytes && !info.swap_max_unlimited) {
+    return std::nullopt;
+  }
+  return info;
+}
+
+}  // namespace
+
+std::optional<CgroupMemoryInfo> read_cgroup_memory() {
+  if (const auto info = read_cgroup_v2_memory()) return info;
+  return read_cgroup_v1_memory();
+}
+
 std::map<std::string, long long> read_cgroup_memory_stat() {
   std::map<std::string, long long> values;
-  const auto dir = cgroup_v2_dir();
-  if (!dir) return values;
-  const auto text = read_text_file(*dir + "/memory.stat");
-  if (!text) return values;
-  std::istringstream lines(*text);
-  std::string line;
-  while (std::getline(lines, line)) {
-    std::istringstream row(line);
-    std::string key;
-    long long value = 0;
-    if (!(row >> key >> value)) continue;
-    values[key] = value;
+  if (const auto dir = cgroup_v2_dir()) {
+    values = parse_cgroup_key_value_file(*dir + "/memory.stat");
+  }
+  if (values.empty()) {
+    if (const auto dir = cgroup_v1_dir("memory")) {
+      values = parse_cgroup_key_value_file(*dir + "/memory.stat");
+    }
+  }
+  // v1 uses rss/cache/mapped_file names; expose v2-compatible aliases.
+  if (!values.count("anon") && values.count("rss")) {
+    values["anon"] = values["rss"];
+  }
+  if (!values.count("file") && values.count("cache")) {
+    values["file"] = values["cache"];
+  }
+  if (!values.count("file_mapped") && values.count("mapped_file")) {
+    values["file_mapped"] = values["mapped_file"];
   }
   return values;
 }
 
 namespace {
 
-std::map<std::string, long long> read_cgroup_key_value_file(
-    const std::string& filename) {
+std::map<std::string, long long> read_cgroup_v1_memory_events() {
+  const auto dir = cgroup_v1_dir("memory");
+  if (!dir) return {};
   std::map<std::string, long long> values;
-  const auto dir = cgroup_v2_dir();
-  if (!dir) return values;
-  const auto text = read_text_file(*dir + "/" + filename);
-  if (!text) return values;
-  std::istringstream lines(*text);
-  std::string line;
-  while (std::getline(lines, line)) {
-    std::istringstream row(line);
-    std::string key;
-    long long value = 0;
-    if (!(row >> key >> value)) continue;
-    values[key] = value;
+  if (const auto failcnt = read_cgroup_value_in(*dir, "memory.failcnt")) {
+    values["max"] = *failcnt;
+  }
+  const auto oom = parse_cgroup_key_value_file(*dir + "/memory.oom_control");
+  if (const auto it = oom.find("oom_kill"); it != oom.end()) {
+    values["oom_kill"] = it->second;
+  }
+  if (const auto it = oom.find("under_oom"); it != oom.end() && it->second > 0) {
+    values["oom"] = 1;
   }
   return values;
+}
+
+std::map<std::string, long long> read_cgroup_memory_events_any(bool local) {
+  if (const auto dir = cgroup_v2_dir()) {
+    const auto events = parse_cgroup_key_value_file(
+        *dir + (local ? "/memory.events.local" : "/memory.events"));
+    if (!events.empty()) return events;
+  }
+  return read_cgroup_v1_memory_events();
 }
 
 }  // namespace
 
 std::map<std::string, long long> read_cgroup_memory_events() {
-  return read_cgroup_key_value_file("memory.events");
+  return read_cgroup_memory_events_any(false);
 }
 
 std::map<std::string, long long> read_cgroup_memory_events_local() {
-  return read_cgroup_key_value_file("memory.events.local");
+  return read_cgroup_memory_events_any(true);
 }
 
 std::optional<MemoryPressureSample> read_memory_pressure() {
@@ -246,9 +359,17 @@ std::optional<MemoryPressureSample> read_memory_pressure() {
 }
 
 std::optional<MemoryPressureSample> read_cgroup_memory_pressure() {
-  const auto dir = cgroup_v2_dir();
-  if (!dir) return std::nullopt;
-  return parse_pressure_file(*dir + "/memory.pressure");
+  if (const auto dir = cgroup_v2_dir()) {
+    if (const auto sample = parse_pressure_file(*dir + "/memory.pressure")) {
+      return sample;
+    }
+  }
+  if (const auto dir = cgroup_v1_dir("memory")) {
+    if (const auto sample = parse_pressure_file(*dir + "/memory.pressure")) {
+      return sample;
+    }
+  }
+  return std::nullopt;
 }
 
 std::vector<MemoryAccessAttributes> read_memory_access_attributes() {
@@ -518,29 +639,16 @@ std::optional<std::map<int, long long>> read_process_numa_maps_pages() {
 
 std::map<std::string, std::map<std::string, long long>>
 read_cgroup_memory_numa_stat() {
-  std::map<std::string, std::map<std::string, long long>> result;
-  const auto dir = cgroup_v2_dir();
-  if (!dir) return result;
-  const auto text = read_text_file(*dir + "/memory.numa_stat");
-  if (!text) return result;
-  std::istringstream lines(*text);
-  std::string line;
-  while (std::getline(lines, line)) {
-    std::istringstream row(line);
-    std::string key;
-    if (!(row >> key)) continue;
-    std::map<std::string, long long> nodes;
-    std::string token;
-    while (row >> token) {
-      const auto eq = token.find('=');
-      if (eq == std::string::npos) continue;
-      const auto value = parse_ll(token.substr(eq + 1));
-      if (!value) continue;
-      nodes[token.substr(0, eq)] = *value;
-    }
-    if (!nodes.empty()) result[key] = std::move(nodes);
+  if (const auto dir = cgroup_v2_dir()) {
+    auto result = parse_cgroup_memory_numa_stat(*dir + "/memory.numa_stat");
+    if (!result.empty()) return result;
   }
-  return result;
+  if (const auto dir = cgroup_v1_dir("memory")) {
+    long long page_size = sysconf(_SC_PAGESIZE);
+    if (page_size <= 0) page_size = 4096;
+    return parse_cgroup_memory_numa_stat(*dir + "/memory.numa_stat", page_size);
+  }
+  return {};
 }
 
 bool bind_current_thread_memory_node(int node) {

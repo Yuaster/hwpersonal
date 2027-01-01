@@ -16,7 +16,8 @@
  *
  * Procfs/stat/cgroup CPU and pressure readers are adapted from
  * prometheus/node_exporter (Apache-2.0; see docs/licenses/node-exporter-LICENSE
- * and docs/sources.md). Other readers wrap Linux procfs/sysfs and system calls
+ * and docs/sources.md). Cgroup readers prefer the unified cgroup v2 hierarchy
+ * and fall back to cgroup v1 controller files on hybrid or legacy systems. Other readers wrap Linux procfs/sysfs and system calls
  * for the runtime CPU facts described in hardware.md. They use the project's
  * existing procfs/sysfs helpers from platform/linux/sysfs.hpp.
  */
@@ -26,6 +27,7 @@
 
 #include <sched.h>
 #include <sys/resource.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cctype>
@@ -222,34 +224,88 @@ std::optional<LoadAverageSample> read_loadavg() {
   return sample;
 }
 
-std::optional<std::string> cgroup_v2_dir() {
-  const std::string root = "/sys/fs/cgroup";
-  const auto text = read_text_file("/proc/self/cgroup");
-  if (text) {
-    std::istringstream lines(*text);
-    std::string line;
-    while (std::getline(lines, line)) {
-      if (line.rfind("0::", 0) != 0) {
-        continue;
-      }
-      const std::string rel = line.substr(3);
-      std::string dir = root;
-      if (!rel.empty() && rel != "/") {
-        if (rel.front() == '/') {
-          dir += rel;
-        } else {
-          dir += "/" + rel;
+namespace {
+
+std::optional<std::string> cgroup_mount_root(const std::string& fs_type,
+                                             const std::string& controller) {
+  for (const auto& mount : read_mount_info()) {
+    if (mount.fs_type != fs_type || mount.mount_point.empty()) continue;
+    if (!controller.empty()) {
+      bool matched = false;
+      std::istringstream options(mount.super_options);
+      std::string token;
+      while (std::getline(options, token, ',')) {
+        if (token == controller) {
+          matched = true;
+          break;
         }
       }
-      if (path_exists(dir)) {
-        return dir;
-      }
+      if (!matched) continue;
     }
-  }
-  if (path_exists(root)) {
-    return root;
+    return mount.mount_point;
   }
   return std::nullopt;
+}
+
+std::optional<std::string> cgroup_self_relative_path(bool unified,
+                                                     const std::string& controller) {
+  const auto text = read_text_file("/proc/self/cgroup");
+  if (!text) return std::nullopt;
+  std::istringstream lines(*text);
+  std::string line;
+  while (std::getline(lines, line)) {
+    if (unified) {
+      if (line.rfind("0::", 0) == 0) return line.substr(3);
+      continue;
+    }
+    const auto first = line.find(':');
+    if (first == std::string::npos) continue;
+    const auto second = line.find(':', first + 1);
+    if (second == std::string::npos) continue;
+    const std::string controllers = line.substr(first + 1, second - first - 1);
+    bool matched = false;
+    std::istringstream tokens(controllers);
+    std::string token;
+    while (std::getline(tokens, token, ',')) {
+      if (token == controller) {
+        matched = true;
+        break;
+      }
+    }
+    if (matched) return line.substr(second + 1);
+  }
+  return std::nullopt;
+}
+
+std::optional<std::string> join_cgroup_path(const std::string& root,
+                                            const std::optional<std::string>& rel) {
+  std::string dir = root;
+  if (rel && !rel->empty() && *rel != "/") {
+    if (rel->front() == '/') {
+      dir += *rel;
+    } else {
+      dir += "/" + *rel;
+    }
+  }
+  if (path_exists(dir)) return dir;
+  if (path_exists(root)) return root;
+  return std::nullopt;
+}
+
+}  // namespace
+
+std::optional<std::string> cgroup_v2_dir() {
+  const std::string root =
+      cgroup_mount_root("cgroup2", "").value_or("/sys/fs/cgroup");
+  return join_cgroup_path(root, cgroup_self_relative_path(true, ""));
+}
+
+std::optional<std::string> cgroup_v1_dir(const std::string& controller) {
+  if (controller.empty()) return std::nullopt;
+  const std::string root =
+      cgroup_mount_root("cgroup", controller)
+          .value_or("/sys/fs/cgroup/" + controller);
+  return join_cgroup_path(root, cgroup_self_relative_path(false, controller));
 }
 
 std::optional<std::string> read_cgroup_text(const std::string& filename) {
@@ -261,78 +317,148 @@ std::optional<std::string> read_cgroup_text(const std::string& filename) {
 }
 
 std::optional<CgroupCpuStat> read_cgroup_cpu_stat() {
-  const auto text = read_cgroup_text("cpu.stat");
-  if (!text) {
-    return std::nullopt;
-  }
-  CgroupCpuStat stat;
-  std::istringstream lines(*text);
-  std::string line;
-  bool saw_any = false;
-  while (std::getline(lines, line)) {
-    std::istringstream row(line);
-    std::string key;
-    long long value = 0;
-    if (!(row >> key >> value)) {
-      continue;
+  if (const auto text = read_cgroup_text("cpu.stat")) {
+    CgroupCpuStat stat;
+    std::istringstream lines(*text);
+    std::string line;
+    bool saw_any = false;
+    while (std::getline(lines, line)) {
+      std::istringstream row(line);
+      std::string key;
+      long long value = 0;
+      if (!(row >> key >> value)) {
+        continue;
+      }
+      saw_any = true;
+      if (key == "usage_usec") stat.usage_usec = value;
+      else if (key == "user_usec") stat.user_usec = value;
+      else if (key == "system_usec") stat.system_usec = value;
+      else if (key == "nr_periods") stat.nr_periods = value;
+      else if (key == "nr_throttled") stat.nr_throttled = value;
+      else if (key == "throttled_usec") stat.throttled_usec = value;
     }
+    if (saw_any) return stat;
+  }
+
+  const auto dir = cgroup_v1_dir("cpu");
+  if (!dir) return std::nullopt;
+  CgroupCpuStat stat;
+  bool saw_any = false;
+  if (const auto text = read_text_file(*dir + "/cpu.stat")) {
+    std::istringstream lines(*text);
+    std::string line;
+    while (std::getline(lines, line)) {
+      std::istringstream row(line);
+      std::string key;
+      long long value = 0;
+      if (!(row >> key >> value)) continue;
+      if (key == "nr_periods") {
+        stat.nr_periods = value;
+        saw_any = true;
+      } else if (key == "nr_throttled") {
+        stat.nr_throttled = value;
+        saw_any = true;
+      } else if (key == "throttled_time") {
+        stat.throttled_usec = value / 1000LL;
+        saw_any = true;
+      }
+    }
+  }
+  if (const auto usage = read_integer_file(*dir + "/cpuacct.usage")) {
+    stat.usage_usec = *usage / 1000LL;
     saw_any = true;
-    if (key == "usage_usec") stat.usage_usec = value;
-    else if (key == "user_usec") stat.user_usec = value;
-    else if (key == "system_usec") stat.system_usec = value;
-    else if (key == "nr_periods") stat.nr_periods = value;
-    else if (key == "nr_throttled") stat.nr_throttled = value;
-    else if (key == "throttled_usec") stat.throttled_usec = value;
   }
-  if (!saw_any) {
-    return std::nullopt;
+  if (const auto text = read_text_file(*dir + "/cpuacct.stat")) {
+    const long hz = sysconf(_SC_CLK_TCK);
+    std::istringstream lines(*text);
+    std::string line;
+    while (std::getline(lines, line)) {
+      std::istringstream row(line);
+      std::string key;
+      long long ticks = 0;
+      if (!(row >> key >> ticks)) continue;
+      if (key == "user") {
+        stat.user_usec = hz > 0 ? ticks * 1000000LL / hz : ticks * 1000000LL;
+        saw_any = true;
+      } else if (key == "system") {
+        stat.system_usec = hz > 0 ? ticks * 1000000LL / hz : ticks * 1000000LL;
+        saw_any = true;
+      }
+    }
   }
+  if (!saw_any) return std::nullopt;
   return stat;
 }
 
 std::optional<CgroupCpuMax> read_cgroup_cpu_max() {
-  const auto text = read_cgroup_text("cpu.max");
-  if (!text || text->empty()) {
-    return std::nullopt;
+  if (const auto text = read_cgroup_text("cpu.max"); text && !text->empty()) {
+    CgroupCpuMax result;
+    result.raw = *text;
+    std::istringstream in(*text);
+    std::string quota_token;
+    std::string period_token;
+    if (!(in >> quota_token)) {
+      return std::nullopt;
+    }
+    if (quota_token == "max") {
+      result.unlimited = true;
+    } else {
+      const auto quota = parse_ll(quota_token);
+      if (!quota) return std::nullopt;
+      result.unlimited = false;
+      result.quota_us = *quota;
+    }
+    if (in >> period_token) {
+      if (const auto period = parse_ll(period_token)) {
+        result.period_us = *period;
+      }
+    }
+    return result;
   }
+
+  const auto dir = cgroup_v1_dir("cpu");
+  if (!dir) return std::nullopt;
+  const auto quota = read_integer_file(*dir + "/cpu.cfs_quota_us");
+  if (!quota) return std::nullopt;
+  const auto period = read_integer_file(*dir + "/cpu.cfs_period_us");
   CgroupCpuMax result;
-  result.raw = *text;
-  std::istringstream in(*text);
-  std::string quota_token;
-  std::string period_token;
-  if (!(in >> quota_token)) {
-    return std::nullopt;
-  }
-  if (quota_token == "max") {
+  if (*quota < 0) {
     result.unlimited = true;
+    result.raw = "max";
   } else {
-    const auto quota = parse_ll(quota_token);
-    if (!quota) return std::nullopt;
     result.unlimited = false;
     result.quota_us = *quota;
+    result.raw = std::to_string(*quota);
   }
-  if (in >> period_token) {
-    if (const auto period = parse_ll(period_token)) {
-      result.period_us = *period;
-    }
+  if (period) {
+    result.period_us = *period;
+    if (!result.raw.empty()) result.raw += " ";
+    result.raw += std::to_string(*period);
   }
   return result;
 }
 
 std::optional<long long> read_cgroup_cpu_weight() {
-  const auto text = read_cgroup_text("cpu.weight");
-  if (!text) {
-    return std::nullopt;
+  if (const auto text = read_cgroup_text("cpu.weight")) {
+    return parse_ll(trim(*text));
   }
-  return parse_ll(trim(*text));
+  const auto dir = cgroup_v1_dir("cpu");
+  if (!dir) return std::nullopt;
+  return read_integer_file(*dir + "/cpu.shares");
 }
 
 std::optional<std::vector<int>> read_cgroup_cpuset_effective() {
-  const auto text = read_cgroup_text("cpuset.cpus.effective");
-  if (!text) {
-    return std::nullopt;
+  if (const auto text = read_cgroup_text("cpuset.cpus.effective")) {
+    return parse_cpu_list(*text);
   }
-  return parse_cpu_list(*text);
+  const auto dir = cgroup_v1_dir("cpuset");
+  if (!dir) return std::nullopt;
+  for (const char* filename : {"cpuset.effective_cpus", "cpuset.cpus"}) {
+    if (const auto text = read_text_file(*dir + "/" + filename)) {
+      return parse_cpu_list(*text);
+    }
+  }
+  return std::nullopt;
 }
 
 std::vector<int> read_isolated_cpus() {

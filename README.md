@@ -309,10 +309,10 @@ CPU 动态数据采用独立事实层总线和独立结果对象，与静态 `Fa
 | `numa_runtime` | `src/collectors/numa/runtime_numa.cpp` | `numa_available`、`numa_policy_mode`、`numa_policy_nodemask`、`numa_preferred_node`、`numa_interleave_node`、`numa_mems_allowed`、`numa_run_node_mask`、`numa_cpuset_mems_effective`、`numa_balancing`、`numa_node_memory_bytes`、`numa_node_hugepages`、`numa_node_stats`、`process_numa_maps`、`numa_weighted_interleave_weights`（移植自 numactl/numactl libnuma） |
 | `cpu_capability_runtime` | `src/collectors/cpu_microarch/runtime_capability.cpp` | 运行时实际暴露能力：`xcr0_mask`、`xcomp_supported_mask`/`xcomp_permitted_mask`、`amx_tilecfg_permitted`/`amx_tiledata_permitted`、`runtime_isa_flags`、`sve_vl_bytes`/`sme_vl_bytes`/`sve_permitted`/`sme_permitted` |
 | `cpu_performance_runtime` | `src/collectors/cpu_performance/runtime_benchmark.cpp` | CPU 微基准：单线程 `sustained_gflops_fp64/fp32`、`sustained_gops_int64`；多线程扩展 `multithread_gflops_fp64/fp32`、`multithread_gops_int64`、`multithread_scaling_summary`、`multithread_measurement_context`、`multithread_placement`、`multithread_smt_scaling`；`cache_latency_ns`、`cache_read_bandwidth_gbps`、`cache_write_bandwidth_gbps`、`core_to_core_latency_ns`、`core_to_core_latency_summary`；核间延迟参与 CPU 数由 `core_to_core_latency.max_cpus` 控制，线程扩展配置由 `config/performance.json` 的 `multithread` 控制 |
-| `disk_io_runtime` | `src/collectors/disk_io/runtime_disk_io.cpp` | `/proc/diskstats`：`disk_io_counters`、`disk_io_rates`（IOPS/bytes/s/平均延迟/busy）；cgroup v2：`cgroup_io_stat`、`cgroup_io_max`、`cgroup_io_weight`；IO PSI：`io_pressure` |
+| `disk_io_runtime` | `src/collectors/disk_io/runtime_disk_io.cpp` | `/proc/diskstats`：`disk_io_counters`、`disk_io_rates`（IOPS/bytes/s/平均延迟/busy）；cgroup v2/v1 fallback：`cgroup_io_stat`、`cgroup_io_max`、`cgroup_io_weight`；IO PSI：`io_pressure` |
 | `disk_space_runtime` | `src/collectors/disk_space/runtime_disk_space.cpp` | `filesystems`：挂载点容量、free/avail/used、inode、只读状态 |
 | `disk_performance_runtime` | `src/collectors/disk_performance/runtime_disk_benchmark.cpp` | 可选文件型微基准 `disk_performance`：顺序/随机读、可选顺序/随机写；`config/metrics.json` 中默认关闭，参数由 `config/performance.json` 的 `disk_benchmark` 控制 |
-| `memory_capacity_runtime` | `src/collectors/memory_capacity/runtime_memory_capacity.cpp` | `meminfo`（决策相关字段子集）、cgroup v2 `cgroup_memory`（current/max/high/low/min/swap）、`cgroup_memory_stat`（占用/回收/缺页字段子集）、`cgroup_memory_numa_stat`（按节点占用字段子集）、`oom_policy`（cgroup oom.group、overcommit、panic_on_oom、oom_kill_allocating_task）、`cgroup_memory_events`、`cgroup_memory_events_local` |
+| `memory_capacity_runtime` | `src/collectors/memory_capacity/runtime_memory_capacity.cpp` | `meminfo`（决策相关字段子集）、cgroup v2/v1 fallback `cgroup_memory`（current/max/high/low/min/swap）、`cgroup_memory_stat`（占用/回收/缺页字段子集）、`cgroup_memory_numa_stat`（按节点占用字段子集）、`oom_policy`（cgroup oom.group、overcommit、panic_on_oom、oom_kill_allocating_task）、`cgroup_memory_events`、`cgroup_memory_events_local` |
 | `memory_pressure_runtime` | `src/collectors/memory_pressure/runtime_memory_pressure.cpp` | 系统 `memory_pressure` 与 cgroup `cgroup_memory_pressure` 的 PSI some/full avg10/60/300/total |
 | `memory_vm_runtime` | `src/collectors/memory_vm/runtime_memory_vm.cpp` | `base_page_bytes`、`transparent_hugepage`、全局 `hugepages`（按页大小列出 total/free/reserved/surplus）、`zone_watermarks` |
 | `memory_performance_runtime` | `src/collectors/memory_performance/runtime_memory_benchmark.cpp` | 标准微基准 `memory_performance`：单线程 read/write/copy/triad 带宽及加速/抖动标准差、pointer-chase 延迟及 block 抖动、core-first 多线程 read/write/copy/triad 扩展、NUMA local/remote（多节点时）带宽与延迟；另含 `memory_pmu`：基于 Linux `perf_event_open` 的 cycles/instructions/cache/LLC/L1D/dTLB/iTLB/bus_cycles 计数与 miss ratio/MPKI；默认开启，参数由 `config/performance.json` 的 `memory_benchmark` 控制 |
@@ -394,7 +394,7 @@ CLI 的 `runtime` 命令支持两种采集形式：
 | `google/cpu_features` | 0.11.0 | `src/impl_x86__base_implementation.inl` 与 `include/internal/{bit_utils.h,cpuid_x86.h}`：完整 `X86Features`、`HasSecondFMA`、AMD/Hygon 额外 CPUID 位和 XGETBV/XCR0 门控适配到 `src/platform/x86/cpuid.cpp`；`include/cpu_features_cache_info.h` 与 `GetX86CacheInfo()` 的 leaf 2 TLB descriptor 表适配到 `src/platform/x86/cpuid_tlb.cpp`；`include/internal/hwcaps.h`、`include/cpuinfo_aarch64.h` 的完整 AArch64 HWCAP/HWCAP2 位表与 `/proc/self/auxv` 回退用于 `src/platform/arm64/hwcap.cpp` | Apache-2.0 |
 | `numactl/numactl` | `542d051afd602dff57da7547485c8dbf4376e1b1` | `libnuma.c`、`sysfs.c`、`distance.c`、`numaif.h` 的 NUMA 节点枚举、节点内存（MemTotal/MemFree/MemUsed）、node cpumask、policy/mems-allowed/run-node-mask、cpuset mems、numa_balancing 与 weighted interleave sysfs 读取适配到 `src/platform/linux/numa.cpp`；供静态 `numa`、动态 `numa_runtime` 和 `numa` traits 使用 | LGPL-2.1（上游同时提供 GPL-2.0 的 numactl 工具许可证） |
 | `nlohmann/json` | 3.12.0 | JSON facts 序列化（`src/core/output/json.cpp`），通过 vcpkg manifest 引入 | MIT |
-| Linux kernel 接口 | Linux sysfs/procfs/cgroup UAPI（接口调用） | 拓扑、缓存、NUMA、静态频率上限、allowed cpuset、auxv/prctl，以及 CPU 动态 `/proc/stat`、CPU PSI、`cgroup v2`、scheduler 的读取路径 | 接口使用遵循内核文档 |
+| Linux kernel 接口 | Linux sysfs/procfs/cgroup UAPI（接口调用） | 拓扑、缓存、NUMA、静态频率上限、allowed cpuset、auxv/prctl，以及 CPU 动态 `/proc/stat`、CPU PSI、`cgroup v2/v1`、scheduler 的读取路径 | 接口使用遵循内核文档 |
 
 说明：
 
@@ -712,7 +712,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 容器运行说明：
 
 - 镜像入口为 `hwpersonal`，工作目录为 `/opt/hwpersonal`，因此默认的 `config/collectors.json` 和 `config/metrics.json` 可直接使用；
-- 当前容器内 `runtime_quota` 使用 `/proc/self/cgroup` 与 cgroup v2 文件，读取的是当前容器 cgroup 视角的配额/CPU 统计；cgroup v1 环境相关指标仍输出 `n/a`；
+- 当前容器内 `runtime_quota` 优先使用 cgroup v2 文件，并在 hybrid 或旧系统上回退到 cgroup v1 的 `cpu.max`/`cpu.shares`/`cpuacct.*` 等文件；内存容量和磁盘 IO 的 cgroup 指标也优先 v2 并回退 v1，确实不存在的字段才输出 `n/a`；
 - 静态 facts 和大部分 procfs 指标读取容器可见的 `/proc`、`/sys`；resctrl 取决于宿主 resctrl 是否挂载及读取权限，缺失时按项目约定输出 `n/a`；
 - 镜像默认以 root 运行以便读取宿主硬件接口；如集群要求非 root，可通过 `docker run --user UID:GID` 覆盖，但受权限保护的 sysfs 指标可能变为 `n/a`；
 - 镜像不开放端口、不作为常驻服务运行，所有命令仍是 CLI 入口，默认输出到 stdout，也可通过 `--output` 写入挂载目录。
@@ -754,7 +754,7 @@ docker run --rm -v "$PWD/tmp:/out" hwpersonal:local \
 - `cache_other`：line 64 bytes；
 - `cpu_frequency`：当前环境未暴露 `cpufreq`，输出 `n/a`；
 - `isa_x86`：输出完整的 `X86Features` 静态能力位（含 SSE/AVX/AVX-512/AMX、缓存/内存/安全扩展等）；`isa_arm` 在 x86 上只输出单个 `unsupported` 标记；`cpu_mapping` 额外输出 package/die/cluster CPU 集合与 `cpu_capacity`。
-- 动态 CPU facts 示例：`cpu_virtualization_runtime` 输出 allowed CPU mask / vCPU 数 / online CPU 数 / overcommit ratio / steal percent；`cpu_quota_runtime` 输出 cgroup v2 CPU 配额、节流比例与 CPU PSI；`cpu_isolation_runtime` 输出 cpuset/isolated/nohz_full 与 SMT；`cpu_utilization_runtime` 输出每核 user/system/idle 利用率、累计 CPU 秒数、loadavg、processes 和运行队列（当前 WSL 无 `cpu0/online`，`cpu_online` 按上游语义输出 `n/a`）；`cpu_performance_runtime` 输出单线程/多线程算力扩展、线程放置与 SMT 扩展、缓存与核间延迟；`numa_runtime` 输出当前内存 policy、mems allowed、run-node mask、numa_balancing、节点内存 bytes/大页和 weighted interleave；resctrl collector 在 WSL 环境中不可用，按项目约定输出 `n/a`。
+- 动态 CPU facts 示例：`cpu_virtualization_runtime` 输出 allowed CPU mask / vCPU 数 / online CPU 数 / overcommit ratio / steal percent；`cpu_quota_runtime` 输出 cgroup v2/v1 CPU 配额、节流比例与 CPU PSI；`cpu_isolation_runtime` 输出 cpuset/isolated/nohz_full 与 SMT；`cpu_utilization_runtime` 输出每核 user/system/idle 利用率、累计 CPU 秒数、loadavg、processes 和运行队列（当前 WSL 无 `cpu0/online`，`cpu_online` 按上游语义输出 `n/a`）；`cpu_performance_runtime` 输出单线程/多线程算力扩展、线程放置与 SMT 扩展、缓存与核间延迟；`numa_runtime` 输出当前内存 policy、mems allowed、run-node mask、numa_balancing、节点内存 bytes/大页和 weighted interleave；resctrl collector 在 WSL 环境中不可用，按项目约定输出 `n/a`。
 
 ## 6. 采集配置
 

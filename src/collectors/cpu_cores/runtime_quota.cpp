@@ -13,7 +13,8 @@
  * limitations under the License.
  *
  * Runtime cgroup CPU quota/throttling and CPU PSI facts from Linux cgroup v2
- * (/sys/fs/cgroup/.../cpu.max, cpu.weight, cpu.stat) and /proc/pressure/cpu.
+ * (/sys/fs/cgroup/.../cpu.max, cpu.weight, cpu.stat) with cgroup v1 fallback
+ * (cpu.cfs_quota_us, cpu.shares, cpuacct.*) and /proc/pressure/cpu.
  * Adapted from prometheus/node_exporter collector/pressure_linux.go
  * (Apache-2.0; see docs/licenses/node-exporter-LICENSE).
  */
